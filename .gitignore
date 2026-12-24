@@ -1,0 +1,4 @@
+# herdr 載入 mod 時自動產生
+gpui-kit.d.ts
+jsconfig.json
+node_modules/
