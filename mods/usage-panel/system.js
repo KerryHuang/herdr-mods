@@ -1,12 +1,12 @@
 const num = v => Number.isFinite(v) ? v : null;
 
 export function parseSystem(result) {
-  const none = { cpu: null, mem: null, disk: null, battery: null };
+  const none = { cpu: null, mem: null, disk: null, battery: null, gpu: null };
   if (result?.code !== 0) return none;
   const line = result.stdout.split(/\r?\n/).map(l => l.replace(/^﻿/, "").trim()).findLast(l => l.startsWith("{"));
   try {
     const data = JSON.parse(line);
-    return { cpu: num(data.cpu), mem: num(data.mem), disk: num(data.disk), battery: data.battery === false ? false : num(data.battery) };
+    return { cpu: num(data.cpu), mem: num(data.mem), disk: num(data.disk), battery: data.battery === false ? false : num(data.battery), gpu: num(data.gpu) };
   } catch {
     return none;
   }

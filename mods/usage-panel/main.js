@@ -18,7 +18,6 @@ export default class UsagePanel extends View {
   init(_props, cx) {
     this.quota = { rows: null, error: "讀取中" };
     this.system = parseSystem(null);
-    this.gpu = null;
     this.narrow = false;
     this.busy = false;
     this.quotaRead = 0;
@@ -59,13 +58,17 @@ export default class UsagePanel extends View {
         try { return await exec(command, args, EXEC); } catch { return null; }
       };
       try {
+        const dir = `${appHome()}/mods/usage-panel`;
+        if (window()?.platform === "macos") {
+          this.system = parseSystem(await attempt("/bin/sh", [`${dir}/sysinfo.sh`]));
+          return;
+        }
         const [sys, gpu] = await Promise.all([
           attempt("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-            "-ExecutionPolicy", "Bypass", "-File", `${appHome()}/mods/usage-panel/sysinfo.ps1`]),
+            "-ExecutionPolicy", "Bypass", "-File", `${dir}/sysinfo.ps1`]),
           attempt("nvidia-smi", ["--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"]),
         ]);
-        this.system = parseSystem(sys);
-        this.gpu = parseGpu(gpu);
+        this.system = { ...parseSystem(sys), gpu: parseGpu(gpu) };
       } finally {
         this.busy = false;
         cx.notify();
@@ -138,7 +141,7 @@ export default class UsagePanel extends View {
           (_e, cx) => { this.toggle("system"); cx.notify(); })))
       .when(!state.system, el => el.child(h_flex().h(SIZE.row).flex_none().items_center().justify_between()
         .child(this.stat(t, "CPU", this.system.cpu))
-        .child(this.stat(t, "GPU", this.gpu))
+        .child(this.stat(t, "GPU", this.system.gpu))
         .child(this.stat(t, "MEM", this.system.mem))
         .child(this.stat(t, "DISK", this.system.disk))));
   }

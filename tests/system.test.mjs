@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { panelHeight, parseGpu, parseSystem } from "../mods/usage-panel/system.js";
 
 const ok = stdout => ({ stdout, code: 0 });
-const none = { cpu: null, mem: null, disk: null, battery: null };
+const none = { cpu: null, mem: null, disk: null, battery: null, gpu: null };
 
 test("解析腳本輸出", () => {
   assert.deepEqual(parseSystem(ok('{"cpu":99,"mem":54,"disk":17,"battery":95}\r\n')),
-    { cpu: 99, mem: 54, disk: 17, battery: 95 });
+    { cpu: 99, mem: 54, disk: 17, battery: 95, gpu: null });
+});
+
+test("macOS 腳本輸出含 GPU", () => {
+  assert.deepEqual(parseSystem(ok('{"cpu":9,"mem":49,"disk":67,"battery":100,"gpu":0}\n')),
+    { cpu: 9, mem: 49, disk: 67, battery: 100, gpu: 0 });
 });
 
 test("前面有警告或 BOM 仍取得到", () => {
@@ -16,7 +21,7 @@ test("前面有警告或 BOM 仍取得到", () => {
 
 test("單項失敗只影響該項；沒有電池是 false", () => {
   assert.deepEqual(parseSystem(ok('{"cpu":null,"mem":54,"disk":17,"battery":false}')),
-    { cpu: null, mem: 54, disk: 17, battery: false });
+    { cpu: null, mem: 54, disk: 17, battery: false, gpu: null });
 });
 
 test("整支失敗全部 null，不沿用舊值", () => {

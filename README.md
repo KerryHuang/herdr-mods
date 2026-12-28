@@ -4,7 +4,7 @@ herdr 桌面版左側欄的面板：顯示 Claude、Codex、Antigravity 的已�
 
 額度資料來自 [ai-usage-bar](https://github.com/KerryHuang/ai-usage-bar)，它要保持執行。
 
-設計見[設計文件](docs/superpowers/specs/2026-12-28-herdr-usage-panel-design.md)。只支援 Windows。
+設計見[設計文件](docs/superpowers/specs/2026-12-28-herdr-usage-panel-design.md)。支援 Windows 與 macOS（Apple 晶片）。
 
 ## 安裝
 
