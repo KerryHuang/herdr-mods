@@ -39,7 +39,7 @@
 - 正在跑 agent：`program.agent` 為真。
 - 有紀錄：標籤有 `revive.session`。
 - **已記住**：正在跑 agent，且有紀錄。
-- **沒記住**：正在跑 Revive 有支援且已接上的 agent（Claude Code、Codex、Antigravity、pi、Copilot），但沒有紀錄，並持續 30 秒以上。
+- **沒記住**：正在跑 Revive 有支援且已接上的 agent（Claude Code、Codex、Antigravity、pi、Copilot），但沒有紀錄，並持續 30 秒以上。沒有分頁的背景 worker 不算，它本來就不用接回。
 - **沒接回**：有紀錄，但沒有在跑 agent，並持續 30 秒以上。30 秒是為了避開重開機後依序接回的空檔。
 - 標籤值為 `revive.auto=off` 的終端機是使用者自己關掉自動接回，不算沒接回。
 

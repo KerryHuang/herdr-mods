@@ -14,7 +14,7 @@ herdr 桌面版左側欄的一列，顯示這台電腦的 agent 對話有沒有�
 
 - 持續 30 秒才算問題，避開剛啟動和依序接回的空檔。紅黃都有時顯示紅色。
 - 滑鼠停留列出是哪些分頁。
-- 只算這台電腦的對話，以及 Claude Code、Codex、Antigravity、pi、Copilot。
+- 只算這台電腦的對話，以及 Claude Code、Codex、Antigravity、pi、Copilot。沒有分頁的背景 worker 不算沒記住。
 - 側欄收成窄條時會隱藏。
 
 ## 快速鍵

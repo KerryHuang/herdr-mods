@@ -9,7 +9,11 @@ function kindOf(t) {
   const labels = t.labels ?? {};
   const session = labels["revive.session"];
   const kept = Boolean(session) && !labels[`revive.forgotten.${session}`];
-  if (t.program?.agent) return kept ? "saved" : isSupported(t) ? "unsaved" : null;
+  if (t.program?.agent) {
+    if (kept) return "saved";
+    // 沒有分頁的是別的 agent 派出去的背景 worker，本來就不用接回。
+    return labels["herdr.tab"] && isSupported(t) ? "unsaved" : null;
+  }
   return kept && labels["revive.auto"] !== "off" ? "lost" : null;
 }
 
@@ -30,8 +34,12 @@ export function classify(terminals, seen, now) {
   return result;
 }
 
-const lines = (title, list) => list.length
-  ? [`${title}：`, ...list.map(t => `${t.address}  ${t.labels?.where ?? t.name ?? ""}`.trimEnd())] : [];
+/** 分頁名稱可能已經帶著代號（t14x），就不重複寫。 */
+function describe(t) {
+  const where = t.labels?.where ?? t.name ?? "";
+  return where.split(" ").includes(t.address) ? where : `${t.address}  ${where}`.trimEnd();
+}
+const lines = (title, list) => list.length ? [`${title}：`, ...list.map(describe)] : [];
 
 export function summary({ saved, unsaved, lost }, installed) {
   if (!installed) return { text: "未安裝 Revive", level: "off", tooltip: "這一列需要 Revive mod，見 herdr-mods 的說明" };
