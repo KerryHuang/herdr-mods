@@ -2,6 +2,8 @@
 
 herdr 桌面版左側欄的面板：顯示 Claude、Codex、Antigravity 的已用額度，以及本機 CPU、GPU、記憶體、硬碟與電池。
 
+![面板：三家 AI 的已用百分比與重置時間，下方是本機系統狀態](docs/images/panel.png)
+
 額度資料來自 [ai-usage-bar](https://github.com/KerryHuang/ai-usage-bar)，它要保持執行。
 
 設計見[設計文件](docs/superpowers/specs/2026-12-28-herdr-usage-panel-design.md)。支援 Windows 與 macOS（Apple 晶片）。
@@ -27,3 +29,7 @@ herdr-app do layout.clone '{"name":"main-md","as":"main-usage"}'
 
 - 用面板：`herdr-app do layout.switch '{"name":"main-usage"}'`
 - 切回原本：`herdr-app do layout.switch '{"name":"main-md"}'`
+
+## 授權
+
+[MIT](LICENSE)。這不是 herdr 官方套件。
