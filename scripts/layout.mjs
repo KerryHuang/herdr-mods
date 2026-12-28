@@ -7,17 +7,22 @@ const find = (layout, match) => {
 };
 const hasMod = (layout, name) => find(layout, node => node.content?.mod === name) !== null;
 
+/** 放進左側欄，插在 before 裡第一個找得到的區塊前面。 */
+function addToSidebar(layout, name, px, before) {
+  const side = find(layout, node => node.children?.some(child => child.id === "sidebar-footer"));
+  if (!side) throw new Error(`目前的版面沒有左側欄（sidebar-footer），無法加入 ${name}`);
+  const next = before.find(id => side.children.some(child => child.id === id));
+  const at = side.children.findIndex(child => child.id === next);
+  side.children.splice(at, 0, { id: name, type: "block", content: { mod: name }, size: { px } });
+}
+
 const PLACE = {
   "files-md"(layout) {
     if (!hasMod(layout, "files")) throw new Error("目前的版面沒有 Files 面板，無法加入 files-md");
     walk(layout, node => { if (node.content?.mod === "files") node.content.mod = "files-md"; });
   },
-  "usage-panel"(layout) {
-    const side = find(layout, node => node.children?.some(child => child.id === "sidebar-footer"));
-    if (!side) throw new Error("目前的版面沒有左側欄（sidebar-footer），無法加入 usage-panel");
-    const at = side.children.findIndex(child => child.id === "sidebar-footer");
-    side.children.splice(at, 0, { id: "usage-panel", type: "block", content: { mod: "usage-panel" }, size: { px: 137 } });
-  },
+  "usage-panel": layout => addToSidebar(layout, "usage-panel", 137, ["revive-bar", "sidebar-footer"]),
+  "revive-bar": layout => addToSidebar(layout, "revive-bar", 29, ["sidebar-footer"]),
 };
 
 /** 回傳加好 mod 的新版面；版面裡已經有的跳過，added 是這次真的加入的。 */

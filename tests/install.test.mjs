@@ -56,3 +56,10 @@ test("新版面取沒用過的名稱", () => {
   assert.equal(freeName(["main"]), "main-mods");
   assert.equal(freeName(["main", "main-mods", "main-mods-2"]), "main-mods-3");
 });
+
+test("revive-bar 放在額度面板下面、側欄最底列上面，跟安裝順序無關", () => {
+  const want = ["sidebar-lists", "usage-panel", "revive-bar", "sidebar-footer"];
+  assert.deepEqual(sidebar(applyMods(layout(), ["usage-panel", "revive-bar"]).layout), want);
+  assert.deepEqual(sidebar(applyMods(applyMods(layout(), ["revive-bar"]).layout, ["usage-panel"]).layout), want);
+  assert.throws(() => applyMods({ id: "root", children: [] }, ["revive-bar"]), /左側欄/);
+});

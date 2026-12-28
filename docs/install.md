@@ -24,6 +24,7 @@
 |---|---|---|
 | `files-md` | Windows、macOS（Linux 未測試） | 無 |
 | `usage-panel` | Windows、macOS（Apple 晶片） | [ai-usage-bar](https://github.com/KerryHuang/ai-usage-bar) 保持執行，額度才有數字。Claude 要多做一步，見它的「[Claude 額度設定](https://github.com/KerryHuang/ai-usage-bar/blob/main/docs/manual.md#claude-額度設定)」。沒有它也能裝，系統狀態照常顯示 |
+| `revive-bar` | Windows、macOS（Linux 未測試） | [Revive](https://github.com/dmazlum/herdr-revive)，要另外安裝。沒有它時只會顯示「未安裝 Revive」 |
 
 `usage-panel` 在 Windows 上只讀得到 NVIDIA 顯示卡的用量，其他顯示卡會顯示 `--`。
 
@@ -43,6 +44,7 @@ node scripts/install.mjs
 可安裝的 mod：
   1. files-md     Files 面板預覽 Markdown
   2. usage-panel  左側欄顯示 AI 額度與本機系統狀態（只支援 Windows、macOS）
+  3. revive-bar   左側欄顯示對話有沒有被 Revive 記住與接回（要先裝 Revive）
 要裝哪些？（例如 1,2；直接按 Enter 全裝）
 ```
 
@@ -68,6 +70,7 @@ node scripts/install.mjs files-md usage-panel
 - 最後一行是「已切換到新版面 …」或「只更新檔案」，就是成功；失敗會顯示「安裝失敗：」和原因。
 - `files-md`：打開 Files 面板，點一個 `.md` 檔，右上角有 `Preview｜Code`。
 - `usage-panel`：左側欄底部有「AI 額度（已用）」和「本機」兩區。剛裝好時數字會先顯示 `--`，幾秒內更新。
+- `revive-bar`：左側欄底部有「對話接回」一列，點一下會打開 Revive 視窗。快速鍵要自己加，見[它的說明](../mods/revive-bar/README.md#快速鍵)。
 
 ## 更新
 
@@ -88,7 +91,7 @@ node scripts/install.mjs
 
 1. 先切回原本的版面。
 2. 刪除設定資料夾裡的 `layouts/main-mods.json`。
-3. 刪除 `mods/files-md`、`mods/usage-panel`，只刪你要移除的。其他版面還在用的 mod 不要刪。
+3. 刪除 `mods/files-md`、`mods/usage-panel`、`mods/revive-bar`，只刪你要移除的。其他版面還在用的 mod 不要刪。
 4. 刪除下載的 `herdr-mods` 資料夾。
 
 **只移除其中一個**：切回原本的版面，照上面刪掉 `main-mods.json` 和不要的 mod，再重跑安裝程式選要留的。
@@ -107,6 +110,7 @@ node scripts/install.mjs
 | 額度變淡，或標題旁出現「N 分前的資料」 | 資料超過 15 分鐘沒更新，或該家查詢失敗。確認 ai-usage-bar 還在執行 |
 | 只有 Claude 是 `--` | 還沒做「Claude 額度設定」，見[安裝前準備](#安裝前準備) |
 | Windows 的 CPU 比工作管理員低 | 正常。面板算的是忙碌時間比例，工作管理員會把 CPU 加速也算進去 |
+| 對話接回顯示「沒記住」 | 那個對話是裝 Revive 之前開的，或 Codex 還沒信任它的 hook。結束後重新接回一次就會記住 |
 | 面板不見了 | 側欄收成窄條時會隱藏，展開側欄就會出現；也可能是切到了其他版面 |
 | Preview 沒有更新 | 按 `←` 再點一次檔案 |
 
@@ -128,12 +132,12 @@ node scripts/install.mjs
 3. 問使用者要裝哪些 mod。設定資料夾的 `mods/` 已經有同名資料夾時，一併問能不能覆蓋。
 4. 執行 `node scripts/install.mjs <mod 名稱...>`，一定要帶名稱，因為選單需要真人輸入。exit code 必須是 0。
 5. 再執行 `herdr-app status`，確認 `errors` 沒有比第 1 步多。
-6. 選了 `usage-panel` 時，檢查 `~/.ai-usage-bar/quota.json` 在不在；不在就說明額度會顯示 `--`，並附上 ai-usage-bar 的網址。
+6. 選了 `usage-panel` 時，檢查 `~/.ai-usage-bar/quota.json` 在不在；不在就說明額度會顯示 `--`，並附上 ai-usage-bar 的網址。選了 `revive-bar` 時，檢查設定資料夾的 `mods/revive` 在不在；不在就說明要另外安裝 Revive，不要替使用者裝。
 7. 刪除你建立的暫存資料夾。回報新增或更新了哪些檔案、原本的版面名稱、怎麼切回去，並請使用者看畫面確認。
 
 ### 更新
 
-1. 看設定資料夾的 `mods/` 裡有 `files-md`、`usage-panel` 哪幾個，只更新這些。
+1. 看設定資料夾的 `mods/` 裡有 `files-md`、`usage-panel`、`revive-bar` 哪幾個，只更新這些。
 2. 照安裝的第 1、2、4、5、7 步做。使用者已經要求更新，不用再問能不能覆蓋。
 
 ### 移除

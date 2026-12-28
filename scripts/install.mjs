@@ -12,6 +12,7 @@ import { applyMods, freeName, parseChoice } from "./layout.mjs";
 const MODS = {
   "files-md": "Files 面板預覽 Markdown",
   "usage-panel": "左側欄顯示 AI 額度與本機系統狀態（只支援 Windows、macOS）",
+  "revive-bar": "左側欄顯示對話有沒有被 Revive 記住與接回（要先裝 Revive）",
 };
 const names = Object.keys(MODS);
 const source = fileURLToPath(new URL("../mods", import.meta.url));
