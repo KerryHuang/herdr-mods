@@ -37,11 +37,11 @@
 - `formatReset(at: Date|null, now: Date) -> string`：今天 `HH:mm`、明天 `明天 HH:mm`、其他 `M/D HH:mm`、null 回空字串
 - `barFraction(percent: number|null) -> number`（0～1）
 
-- [ ] 寫測試：最高者與同分取晚、過期排除、全過期／缺 provider 為 `null`、`ResetsAt` null 不算過期、`ReadAt` 超過 15 分與 `Error` 變灰、79.9／80／94.9／95 的 severity、7 位小數秒、三種時間格式與跨月、null 檔／空字串／壞 JSON／非陣列／缺 `Windows`／缺 `UsedPercent`／缺 `ResetsAt` 鍵 → `error` 非空、`barFraction(120)=1`、`barFraction(-1)=0`
-- [ ] `node --test tests/` 看到失敗
-- [ ] 實作
-- [ ] `node --test tests/` 通過
-- [ ] commit `feat: 額度選取與格式規則`
+- [x] 寫測試：最高者與同分取晚、過期排除、全過期／缺 provider 為 `null`、`ResetsAt` null 不算過期、`ReadAt` 超過 15 分與 `Error` 變灰、79.9／80／94.9／95 的 severity、7 位小數秒、三種時間格式與跨月、null 檔／空字串／壞 JSON／非陣列／缺 `Windows`／缺 `UsedPercent`／缺 `ResetsAt` 鍵 → `error` 非空、`barFraction(120)=1`、`barFraction(-1)=0`
+- [x] `node --test tests/` 看到失敗
+- [x] 實作
+- [x] `node --test tests/` 通過
+- [x] commit `feat: 額度選取與格式規則`
 
 ### Task 2: 系統狀態 `system.js` 與 `sysinfo.ps1`
 
@@ -54,10 +54,10 @@
 
 `sysinfo.ps1` 只用 ASCII，輸出一行 JSON `{"cpu":..,"mem":..,"disk":..,"battery":..}`，每項各自 try：CPU 用 `GetSystemTimes` 間隔 500 ms、記憶體用 `GlobalMemoryStatusEx`、C 槽用 `DriveInfo`、電池用 `Win32_Battery`。
 
-- [ ] 寫測試：正常、前置雜訊與 BOM、非 0 exit、null、單項 null、`battery:false`、GPU 多行／`[N/A]`／失敗；`panelHeight` 收合越多越矮、`narrow` 回 1
-- [ ] 看到失敗 → 實作 → 通過
-- [ ] 實跑 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File mods/usage-panel/sysinfo.ps1`，確認 JSON 與耗時
-- [ ] commit `feat: 系統狀態取數與解析`
+- [x] 寫測試：正常、前置雜訊與 BOM、非 0 exit、null、單項 null、`battery:false`、GPU 多行／`[N/A]`／失敗；`panelHeight` 收合越多越矮、`narrow` 回 1
+- [x] 看到失敗 → 實作 → 通過
+- [x] 實跑 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File mods/usage-panel/sysinfo.ps1`，確認 JSON 與耗時
+- [x] commit `feat: 系統狀態取數與解析`
 
 ### Task 3: mod 畫面 `main.js`
 
@@ -70,14 +70,14 @@
 - 寬度（視窗 px ÷ zoom）`< 160` 不畫內容；高度變動用 `run("layout.resize", {id, px})`。
 - `checking()` 時不跑子程序。
 
-- [ ] 實作、`node scripts/install.mjs`
-- [ ] `herdr-app check ~/.config/herdr-app/mods/usage-panel` 通過
-- [ ] commit `feat: usage-panel mod`
+- [x] 實作、`node scripts/install.mjs`
+- [x] `herdr-app check ~/.config/herdr-app/mods/usage-panel` 通過
+- [x] commit `feat: usage-panel mod`
 
 ### Task 4: 版面與驗收
 
-- [ ] 記下目前版面（`main-md`），`herdr-app do layout.clone '{"name":"main-md","as":"main-usage"}'`，在 `sidebar-lists` 與 `sidebar-footer` 之間插入 `{"id":"usage-panel","type":"block","content":{"mod":"usage-panel"},"size":{"px":...}}`
-- [ ] `herdr-app status` 與基準比對，沒有新增錯誤；`main-md.json` 雜湊不變
-- [ ] `herdr-app shot` 截圖：展開、各自收合、窄條（截圖只放 scratchpad）
-- [ ] 額度對 `quota.json`、系統狀態對同時段的系統查詢
-- [ ] README 補安裝與切換方式，commit
+- [x] 記下目前版面（`main-md`），`herdr-app do layout.clone '{"name":"main-md","as":"main-usage"}'`，在 `sidebar-lists` 與 `sidebar-footer` 之間插入 `{"id":"usage-panel","type":"block","content":{"mod":"usage-panel"},"size":{"px":...}}`
+- [x] `herdr-app status` 與基準比對，沒有新增錯誤；`main-md.json` 雜湊不變
+- [x] `herdr-app shot` 截圖：展開、各自收合、窄條（截圖只放 scratchpad）
+- [x] 額度對 `quota.json`、系統狀態對同時段的系統查詢
+- [x] README 補安裝與切換方式，commit

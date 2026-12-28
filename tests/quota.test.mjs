@@ -66,8 +66,11 @@ test("正常檔案解析，忽略多出的 provider", () => {
 test("檔案不存在、壞掉或缺欄位：回報原因，三列皆 --", () => {
   const { UsedPercent, ...noPercent } = win(5);
   const { ResetsAt, ...noReset } = win(5);
+  const { Name, ...noName } = win(5);
+  const { Length, ...noLength } = win(5);
   const bad = [null, "", "[{", "{}", "[{\"Provider\":2,\"Error\":null}]",
     JSON.stringify(claude([noPercent])), JSON.stringify(claude([noReset])),
+    JSON.stringify(claude([noName])), JSON.stringify(claude([noLength])),
     JSON.stringify(claude([win(5, "不是時間")])), JSON.stringify(claude([win(5, null, null)]))];
   for (const text of bad) {
     const parsed = parseQuota(text);

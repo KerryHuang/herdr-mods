@@ -44,7 +44,7 @@ try {
 } catch {}
 
 try {
-    $battery = @(Get-CimInstance -ClassName Win32_Battery)
+    $battery = @(Get-CimInstance -ClassName Win32_Battery -OperationTimeoutSec 5)
     if ($battery.Count -eq 0) { $out.battery = $false }
     else { $out.battery = [int]$battery[0].EstimatedChargeRemaining }
 } catch {}

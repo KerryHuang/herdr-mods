@@ -7,6 +7,7 @@ const HINT = "請確認 AiUsageBar 是否在執行";
 const parseTime = text => typeof text === "string" ? new Date(text.replace(/(\.\d{3})\d+/, "$1")) : null;
 const validTime = text => { const d = parseTime(text); return d !== null && !Number.isNaN(d.getTime()); };
 const validWindow = w => w !== null && typeof w === "object" && Number.isFinite(w.UsedPercent)
+  && w.Name !== undefined && w.Length !== undefined
   && (w.ResetsAt === null || validTime(w.ResetsAt)) && validTime(w.ReadAt);
 const validEntry = e => e !== null && typeof e === "object" && Number.isInteger(e.Provider)
   && Array.isArray(e.Windows) && e.Windows.every(validWindow) && e.Error !== undefined;

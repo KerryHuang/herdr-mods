@@ -21,6 +21,7 @@ export default class UsagePanel extends View {
     this.gpu = null;
     this.narrow = false;
     this.busy = false;
+    this.quotaRead = 0;
     this.wasVisible = true;
     if (checking()) return;
     cx.timer.every(30000, (cx) => this.refresh(cx));
@@ -29,17 +30,23 @@ export default class UsagePanel extends View {
 
   refresh(cx) {
     this.readQuota(cx);
+    // 視窗隱藏時不一定會 render，這裡記下來，顯示時才補抓得到。
     if (visible()) this.readSystem(cx);
+    else this.wasVisible = false;
     this.fit();
   }
 
   readQuota(cx) {
+    const read = ++this.quotaRead;
     cx.spawn(async (cx) => {
+      let quota;
       try {
-        this.quota = parseQuota(await readTextFile(`${home()}/.ai-usage-bar/quota.json`));
+        quota = parseQuota(await readTextFile(`${home()}/.ai-usage-bar/quota.json`));
       } catch (e) {
-        this.quota = { rows: null, error: `quota.json 讀取失敗：${e}` };
+        quota = { rows: null, error: `quota.json 讀取失敗：${e}` };
       }
+      if (read !== this.quotaRead) return;
+      this.quota = quota;
       cx.notify();
     });
   }
@@ -48,16 +55,21 @@ export default class UsagePanel extends View {
     if (this.busy) return;
     this.busy = true;
     cx.spawn(async (cx) => {
-      const attempt = (command, args) => exec(command, args, EXEC).catch(() => null);
-      const [sys, gpu] = await Promise.all([
-        attempt("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-          "-ExecutionPolicy", "Bypass", "-File", `${appHome()}/mods/usage-panel/sysinfo.ps1`]),
-        attempt("nvidia-smi", ["--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"]),
-      ]);
-      this.system = parseSystem(sys);
-      this.gpu = parseGpu(gpu);
-      this.busy = false;
-      cx.notify();
+      const attempt = async (command, args) => {
+        try { return await exec(command, args, EXEC); } catch { return null; }
+      };
+      try {
+        const [sys, gpu] = await Promise.all([
+          attempt("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+            "-ExecutionPolicy", "Bypass", "-File", `${appHome()}/mods/usage-panel/sysinfo.ps1`]),
+          attempt("nvidia-smi", ["--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"]),
+        ]);
+        this.system = parseSystem(sys);
+        this.gpu = parseGpu(gpu);
+      } finally {
+        this.busy = false;
+        cx.notify();
+      }
     });
   }
 

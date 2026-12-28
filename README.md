@@ -4,4 +4,24 @@ herdr 桌面版左側欄的面板：顯示 Claude、Codex、Antigravity 的已�
 
 額度資料來自 [ai-usage-bar](https://github.com/KerryHuang/ai-usage-bar)，它要保持執行。
 
-狀態：設計已核准，尚未實作。見[設計文件](docs/superpowers/specs/2026-12-28-herdr-usage-panel-design.md)。
+設計見[設計文件](docs/superpowers/specs/2026-12-28-herdr-usage-panel-design.md)。只支援 Windows。
+
+## 安裝
+
+```sh
+node scripts/install.mjs
+herdr-app do layout.clone '{"name":"main-md","as":"main-usage"}'
+```
+
+接著在 `~/.config/herdr-app/layouts/main-usage.json` 的 `sidebar-lists` 與 `sidebar-footer` 之間加一個區塊：
+
+```json
+{ "id": "usage-panel", "type": "block", "content": { "mod": "usage-panel" }, "size": { "px": 137 } }
+```
+
+區塊高度由 mod 依收合狀態與側欄寬度自己調整。
+
+## 切換版面
+
+- 用面板：`herdr-app do layout.switch '{"name":"main-usage"}'`
+- 切回原本：`herdr-app do layout.switch '{"name":"main-md"}'`

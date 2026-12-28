@@ -7,3 +7,4 @@ herdr 桌面版的 mod，在左側欄顯示 AI 額度與本機系統狀態。設
 - 額度顯示規則要與 ai-usage-bar 的 `QuotaStatus.cs` 一致。
 - 不讀登入憑證，不連網。
 - 截圖可能拍到其他工作內容，不放進版控。
+- 測試 `npm test`；改完 `node scripts/install.mjs`，再跑 `herdr-app check ~/.config/herdr-app/mods/usage-panel`。
