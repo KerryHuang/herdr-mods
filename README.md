@@ -8,6 +8,8 @@ herdr 桌面版左側欄的面板：顯示 Claude、Codex、Antigravity 的已�
 
 ## 安裝
 
+需要 herdr 桌面版 0.1.21 以上與 Node.js。先 clone 本 repo，在 repo 目錄執行；下面的 `main-md` 換成你目前的版面名稱（`herdr-app status` 的 `layout`，預設是 `main`）。
+
 ```sh
 node scripts/install.mjs
 herdr-app do layout.clone '{"name":"main-md","as":"main-usage"}'
