@@ -21,10 +21,12 @@ export function parseQuota(text) {
   return { rows: data, error: null };
 }
 
+export const severityOf = p => p >= 95 ? "critical" : p >= 80 ? "warning" : "normal";
+
 export function summarize(entries, now) {
   return PROVIDERS.map(({ id, key, label }) => {
     const entry = entries?.find(e => e.Provider === id);
-    const blank = { key, label, percent: null, resetsAt: null, stale: true, severity: "normal" };
+    const blank = { key, label, percent: null, resetsAt: null, readAt: null, tooOld: false, stale: true, severity: "normal" };
     if (!entry) return { ...blank, note: "沒有資料" };
     const live = entry.Windows
       .map(w => ({ ...w, reset: w.ResetsAt === null ? null : parseTime(w.ResetsAt) }))
@@ -32,15 +34,23 @@ export function summarize(entries, now) {
       .sort((a, b) => b.UsedPercent - a.UsedPercent || (b.reset?.getTime() ?? -Infinity) - (a.reset?.getTime() ?? -Infinity));
     const top = live[0];
     if (!top) return { ...blank, note: entry.Error ?? (entry.Windows.length ? "已重置，等待 AiUsageBar 更新" : "沒有資料") };
-    const tooOld = now - parseTime(top.ReadAt) > STALE_MS;
+    const readAt = parseTime(top.ReadAt);
+    const tooOld = now - readAt > STALE_MS;
     const p = top.UsedPercent;
     return {
-      key, label, percent: p, resetsAt: top.reset,
+      key, label, percent: p, resetsAt: top.reset, readAt, tooOld,
       stale: entry.Error !== null || tooOld,
-      severity: p >= 95 ? "critical" : p >= 80 ? "warning" : "normal",
+      severity: severityOf(p),
       note: entry.Error ?? (tooOld ? `資料超過 15 分鐘沒更新，${HINT}` : top.Name ?? ""),
     };
   });
+}
+
+export function staleLabel(rows, now) {
+  const old = rows.filter(r => r.tooOld).map(r => now - r.readAt);
+  if (!old.length) return "";
+  const minutes = Math.floor(Math.max(...old) / 60000);
+  return minutes < 60 ? `${minutes} 分前的資料` : `${Math.floor(minutes / 60)} 小時前的資料`;
 }
 
 const two = n => String(n).padStart(2, "0");

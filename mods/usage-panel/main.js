@@ -1,17 +1,20 @@
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, exec, home, layout, readTextFile, run, setShared, settings, shared, theme, window } from "herdr";
-import { barFraction, formatReset, parseQuota, summarize } from "./quota.js";
+import { barFraction, formatReset, parseQuota, severityOf, staleLabel, summarize } from "./quota.js";
 import { SIZE, panelHeight, parseGpu, parseSystem } from "./system.js";
 
 const BLOCK = "usage-panel";
 const COLLAPSED = "usage-panel.collapsed";
 const NARROW = 160;
+// herdr 內建的程式圖示，路徑相對於 herdr 的 home。
+const ICONS = { claude: "icons/claude.svg", codex: "icons/codex.svg", agy: "icons/antigravity.svg" };
 const EXEC = { timeout: 20000 };
 
 const findNode = (node, id) => node?.id === id ? node
   : (node?.children ?? []).reduce((found, child) => found ?? findNode(child, id), null);
 const collapsed = () => ({ quota: false, system: false, ...shared(COLLAPSED) });
+const levelColor = (t, severity) => severity === "critical" ? t.ansi1 : severity === "warning" ? t.ansi3 : t.ansi2;
 const visible = () => window()?.visible !== false;
 
 export default class UsagePanel extends View {
@@ -102,14 +105,15 @@ export default class UsagePanel extends View {
   }
 
   quotaRow(t, row, now) {
-    const color = row.stale ? t.dim : row.severity === "critical" ? t.ansi1 : row.severity === "warning" ? t.ansi3 : t.accent;
-    const text = row.stale ? t.dim : row.severity === "normal" ? t.foreground : color;
+    const color = row.percent === null ? t.dim : levelColor(t, row.severity);
     return h_flex().id(`quota-${row.key}`).h(SIZE.row).flex_none().items_center().gap(6)
+      .when(row.stale, el => el.opacity(0.6))
       .when(Boolean(row.note), el => el.tooltip(this.quota.error ?? row.note))
-      .child(div().w(46).flex_none().text_color(row.stale ? t.dim : t.muted).child(row.label))
+      .child(image(ICONS[row.key]).w(14).h(14).flex_none())
+      .child(div().w(42).flex_none().text_color(t.foreground).child(row.label))
       .child(div().flex_1().min_w(0).h(6).rounded_full().overflow_hidden().bg(t.hover)
         .child(div().h(6).w(`${Math.round(barFraction(row.percent) * 100)}%`).bg(color)))
-      .child(h_flex().w(34).flex_none().justify_end().text_color(text)
+      .child(h_flex().w(34).flex_none().justify_end().font_medium().text_color(color)
         .child(row.percent === null ? "--" : `${Math.round(row.percent)}%`))
       .child(h_flex().w(68).flex_none().justify_end().text_size(11).text_color(t.dim)
         .child(formatReset(row.resetsAt, now)));
@@ -118,21 +122,23 @@ export default class UsagePanel extends View {
   stat(t, label, value) {
     return h_flex().gap(4).items_center()
       .child(div().text_color(t.dim).child(label))
-      .child(div().text_color(t.foreground).child(value === null ? "--" : `${value}%`));
+      .child(div().font_medium().text_color(value === null ? t.dim : levelColor(t, severityOf(value))).child(value === null ? "--" : `${value}%`));
   }
 
   body(t) {
     const state = collapsed();
     const now = new Date();
     const { battery } = this.system;
+    const rows = summarize(this.quota.rows, now);
     const chevron = closed => closed ? "›" : "⌄";
     return v_flex().size_full().px(14).py(SIZE.pad).text_size(12)
       .child(this.header(t, "AI 額度（已用）",
+        div().text_size(11).text_color(t.ansi3).child(staleLabel(rows, now)),
         this.button(t, "usage-refresh", "⟳", "重讀額度檔與系統狀態（不會叫 AiUsageBar 重新查詢）",
           (_e, cx) => this.refresh(cx)),
         this.button(t, "usage-toggle-quota", chevron(state.quota), state.quota ? "展開額度" : "收合額度",
           (_e, cx) => { this.toggle("quota"); cx.notify(); })))
-      .when(!state.quota, el => el.children(summarize(this.quota.rows, now).map(row => this.quotaRow(t, row, now))))
+      .when(!state.quota, el => el.children(rows.map(row => this.quotaRow(t, row, now))))
       .child(div().h(SIZE.divider).flex_none().bg(t.border))
       .child(this.header(t, "本機",
         div().text_size(11).text_color(t.dim)

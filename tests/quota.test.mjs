@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barFraction, formatReset, parseQuota, summarize } from "../mods/usage-panel/quota.js";
+import { barFraction, formatReset, parseQuota, severityOf, staleLabel, summarize } from "../mods/usage-panel/quota.js";
 
 const now = new Date("2026-12-28T04:30:00Z");
 const win = (UsedPercent, ResetsAt = "2027-01-04T00:00:00+00:00", ReadAt = "2026-12-28T04:28:00+00:00") =>
@@ -82,4 +82,23 @@ test("檔案不存在、壞掉或缺欄位：回報原因，三列皆 --", () =>
 
 test("進度條比例不超框", () => {
   assert.deepEqual([120, -1, 50, null].map(barFraction), [1, 0, 0.5, 0]);
+});
+
+test("severityOf：門檻與沒有數值", () => {
+  assert.deepEqual([null, 0, 79.9, 80, 95].map(severityOf), ["normal", "normal", "normal", "warning", "critical"]);
+});
+
+test("過期的資料保留嚴重度，並標出最舊一筆是多久前", () => {
+  const rows = summarize([
+    { Provider: 2, Windows: [win(100, undefined, "2026-12-28T03:42:00+00:00")], Error: null },
+    { Provider: 1, Windows: [win(10, undefined, "2026-12-28T04:00:00+00:00")], Error: null },
+  ], now);
+  assert.equal(rows[0].severity, "critical");
+  assert.equal(staleLabel(rows, now), "48 分前的資料");
+});
+
+test("staleLabel：沒過期不顯示，超過一小時用小時", () => {
+  assert.equal(staleLabel(summarize(claude([win(1)]), now), now), "");
+  assert.equal(staleLabel(summarize([], now), now), "");
+  assert.equal(staleLabel(summarize(claude([win(1, undefined, "2026-12-28T01:20:00+00:00")]), now), now), "3 小時前的資料");
 });
