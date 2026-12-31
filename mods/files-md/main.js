@@ -106,6 +106,12 @@ export default class Files extends View {
     this.handle = cx.focus_handle();
     this.find = { open: false, replace: false, caseSensitive: false, matches: [], index: -1 };
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
+    // 編輯器自己綁了 Ctrl+F／H，on_key_down 收不到；綁在更明確的範圍才輪得到這裡。
+    const mac = window()?.platform === "macos", context = "FilesMd > Input";
+    cx.bind_keys([
+      { keystroke: mac ? "cmd-f" : "ctrl-f", action: "files-md.find", context },
+      { keystroke: mac ? "cmd-alt-f" : "ctrl-h", action: "files-md.replace", context },
+    ]);
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
   }
@@ -451,6 +457,13 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // 點了 Preview｜Code 就把鍵盤帶進來，快捷鍵才不會跑到終端機。
+  setMode(source, cx) {
+    this.source = source;
+    this.focusCode();
+    cx.notify();
+  }
+
   // 焦點回到編輯器，內文才看得到選取底色。
   focusCode() {
     if (this.doc && (this.source || !this.doc.markdown)) this.code.focus();
@@ -562,7 +575,7 @@ export default class Files extends View {
       const on = Boolean(this.source) === source;
       return div().id(`files-mode-${label}`).px(8).py(2).rounded(5).cursor_pointer().text_size(11.5)
         .text_color(on ? t.foreground : t.muted).when(on, el => el.bg(t.selected)).when(!on, el => el.hover(s => s.bg(t.hover)))
-        .on_click((_e, cx) => { this.source = source; cx.notify(); }).child(label);
+        .on_click((_e, cx) => this.setMode(source, cx)).child(label);
     };
     return h_flex().flex_none().gap(2).p(1).rounded(6).border_1().border_color(t.border).child(mode("Preview", false)).child(mode("Code", true));
   }
@@ -636,7 +649,10 @@ export default class Files extends View {
     const font = this.code ? settings() : null;
     const bare = props()?.bare === true, doc = this.doc;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .key_context("FilesMd")
       .on_key_down((e, cx) => this.key(e, cx))
+      .on_action("files-md.find", (_e, cx) => this.openFind(false, cx))
+      .on_action("files-md.replace", (_e, cx) => this.openFind(true, cx))
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, el => el.text_size(12.5))

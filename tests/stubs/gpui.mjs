@@ -16,7 +16,7 @@ class Text {
     this.handlers.change?.({}, this.cx);
   }
   on(event, handler) { this.handlers[event] = handler; return true; }
-  focus() {} blur() {}
+  focus() { this.focused = true; } blur() {}
   release() { this.released = true; return true; }
 }
 Text.prototype.cx = { notify() {} };

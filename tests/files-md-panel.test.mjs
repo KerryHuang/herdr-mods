@@ -8,7 +8,8 @@ registerHooks({ resolve: (name, context, next) =>
   stubs[name] ? { url: new URL(`./stubs/${stubs[name]}.mjs`, import.meta.url).href, shortCircuit: true } : next(name, context) });
 const { default: Files } = await import("../mods/files-md/main.js");
 
-const cx = { notify() {}, sleep: () => tick(), timer: { every() {} }, focus_handle: () => ({}), stop_propagation() {}, spawn(fn) { const p = fn(cx); return { is_done: () => false, promise: p }; } };
+const bound = [];
+const cx = { notify() {}, bind_keys: keys => bound.push(...keys), sleep: () => tick(), timer: { every() {} }, focus_handle: () => ({}), stop_propagation() {}, spawn(fn) { const p = fn(cx); return { is_done: () => false, promise: p }; } };
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(setImmediate); };
 const gate = () => { let open; const wait = new Promise(r => { open = r; }); return { wait, open }; };
 
@@ -423,4 +424,22 @@ test("取代目前選取的那一筆；沒選到符合處就先選取、不取�
   p.replaceOne(cx);
   assert.equal(p.code.value(), "foo X");
   assert.deepEqual(p.code.selected_range(), { start: 0, end: 3 });
+});
+
+test("編輯器會吃掉的 Ctrl+F／H，另外綁在面板底下的編輯器範圍", async () => {
+  bound.length = 0;
+  await panel({});
+  assert.deepEqual(bound.map(b => [b.keystroke, b.action, b.context]), [
+    ["ctrl-f", "files-md.find", "FilesMd > Input"],
+    ["ctrl-h", "files-md.replace", "FilesMd > Input"],
+  ]);
+});
+
+test("點 Code 就能直接打字與用快捷鍵；只點開檔案不搶焦點", async () => {
+  const p = await panel({ "a.md": "A" });
+  await open(p, "a.md");
+  assert.equal(p.code.focused, undefined);
+  p.setMode(true, cx);
+  assert.equal(p.source, true);
+  assert.equal(p.code.focused, true);
 });
