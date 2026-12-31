@@ -294,3 +294,133 @@ test("Ctrl+S 存檔", async () => {
   press(p, "s", { control: true }); await tick();
   assert.equal(disk("a.js"), "1x");
 });
+
+test("檔案被刪除後離開，草稿仍列得出來、打得開、能重建", async () => {
+  const p = await panel({ "a.md": "A" });
+  await open(p, "a.md");
+  type(p, "1");
+  await outside(p, "a.md", null);
+  p.show(null, cx);
+  assert.deepEqual(p.drafts().map(d => d.label), ["a.md"]);
+  await open(p, p.drafts()[0].label);
+  assert.equal(p.code.value(), "1A");
+  assert.equal(p.doc.notice, "deleted");
+  await p.save(cx);
+  assert.equal(disk("a.md"), "1A");
+  p.show(null, cx);
+  assert.deepEqual(p.drafts(), []);
+});
+
+test("換到別的資料夾，草稿仍打得開", async () => {
+  const p = await panel({ "a.md": "A" });
+  await open(p, "a.md");
+  type(p, "1");
+  fake.folder = "/w/sub"; p.refresh(cx); await tick();
+  await open(p, p.drafts()[0].label);
+  assert.equal(p.code.value(), "1A");
+});
+
+test("Windows 路徑寫法不同，仍是同一份草稿", async () => {
+  const p = await panel({}, { folder: "C:\\w" });
+  fake.files.set("C:/w/sub/a.js", "A");
+  await open(p, "sub/a.js");
+  type(p, "1");
+  fake.folder = "C:\\w\\sub"; p.refresh(cx); await tick();
+  await open(p, "a.js");
+  assert.equal(p.code.value(), "1A");
+});
+
+test("沒改過的檔案重建失敗後，內容不會不見；放棄後才消失", async () => {
+  const p = await panel({ "a.md": "A" });
+  await open(p, "a.md");
+  await outside(p, "a.md", null);
+  const g = gate(); fake.writeGate = g.wait; fake.writeError = "Access denied";
+  const saving = p.save(cx);
+  p.show(null, cx);
+  g.open(); await saving;
+  assert.equal(p.drafts().length, 1);
+  await open(p, "a.md");
+  assert.equal(p.code.value(), "A");
+  p.discard(cx);
+  assert.deepEqual(p.drafts(), []);
+  assert.equal(p.file, null);
+});
+
+test("外部換成太大或二進位的檔案：不能用保留我的蓋過去", async () => {
+  for (const other of ["x".repeat(400001), "a\0b", "a\r\n".repeat(150000)]) {
+    fake.reset();
+    const p = await panel({ "a.md": "x" });
+    await open(p, "a.md");
+    type(p, "我");
+    await outside(p, "a.md", other);
+    assert.equal(p.canKeep(p.doc), false);
+    p.keepMine(cx);
+    await p.save(cx);
+    assert.equal(disk("a.md"), other);
+    assert.equal(p.code.value(), "我x");
+  }
+});
+
+test("原文超過 40 萬字元就唯讀，不看解碼後的長度", async () => {
+  const p = await panel({ "a.md": "a\r\n".repeat(150000) });
+  await open(p, "a.md");
+  assert.equal(p.code.options.readonly, true);
+});
+
+test("晚到的舊檢查不會蓋掉新的衝突內容", async () => {
+  const p = await panel({ "a.md": "A" });
+  await open(p, "a.md");
+  type(p, "我");
+  const g = gate(); let first = true;
+  fake.readGate = () => { if (first) { first = false; return g.wait; } };
+  fake.files.set("/w/a.md", "B");
+  const old = p.checkDisk(cx);
+  fake.files.set("/w/a.md", "C");
+  await p.checkDisk(cx);
+  g.open(); await old;
+  p.takeDisk(cx);
+  assert.equal(p.code.value(), "C");
+});
+
+test("有衝突時不能直接存檔；存檔途中不能處理衝突", async () => {
+  const p = await panel({ "a.md": "A" });
+  await open(p, "a.md");
+  type(p, "我");
+  await outside(p, "a.md", "B");
+  fake.files.set("/w/a.md", "A");
+  await p.save(cx);
+  assert.equal(disk("a.md"), "A");
+  p.keepMine(cx);
+  fake.files.set("/w/a.md", "B");
+  const g = gate(); fake.writeGate = g.wait;
+  const saving = p.save(cx);
+  p.takeDisk(cx); p.keepMine(cx);
+  assert.equal(p.code.value(), "我A");
+  g.open(); await saving;
+  assert.equal(disk("a.md"), "我A");
+});
+
+test("保留我的：採用外部版本的換行與 BOM", async () => {
+  const p = await panel({ "a.md": "x\n" });
+  await open(p, "a.md");
+  type(p, "1");
+  await outside(p, "a.md", "\uFEFF1x\r\n");
+  p.keepMine(cx);
+  assert.equal(p.dirty(p.doc), false);
+  type(p, "2");
+  await p.save(cx);
+  assert.equal(disk("a.md"), "\uFEFF21x\r\n");
+});
+
+test("取代目前選取的那一筆；沒選到符合處就先選取、不取代", async () => {
+  const p = await panel({ "a.js": "foo foo" });
+  await open(p, "a.js");
+  p.openFind(true, cx); query(p, "foo"); p.find.with.set_value("X");
+  p.code.set_selected_range({ start: 4, end: 7 });
+  p.replaceOne(cx);
+  assert.equal(p.code.value(), "foo X");
+  p.code.set_selected_range({ start: 1, end: 1 });
+  p.replaceOne(cx);
+  assert.equal(p.code.value(), "foo X");
+  assert.deepEqual(p.code.selected_range(), { start: 0, end: 3 });
+});

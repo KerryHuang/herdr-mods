@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decode, diskState, encode, findMatches, nextMatch, readonlyReason, replaceMatches, snippet } from "../mods/files-md/edit.js";
+import { decode, diskState, encode, findMatches, nextMatch, noticeText, readonlyReason, replaceMatches, snippet } from "../mods/files-md/edit.js";
 
 test("換行與 BOM 讀寫後不變", () => {
-  for (const raw of ["", "a", "a\nb\n", "a\r\nb\r\n", "\uFEFFa\r\nb", "a\r\nb\nc"]) {
+  for (const raw of ["", "a", "a\nb\n", "a\r\nb\r\n", "\uFEFFa\r\nb", "a\r\nb\nc", "A\r\r\nB\r\n", "a\rb\r\n"]) {
     const { text, eol, bom } = decode(raw);
     assert.equal(encode(text, { eol, bom }), raw);
   }
@@ -65,4 +65,17 @@ test("預覽目前這一筆：行號與前後文", () => {
   assert.equal(s.before, "…" + "a".repeat(12));
   assert.equal(s.after, "b".repeat(60));
   assert.deepEqual(snippet("X", { start: 0, end: 1 }), { line: 1, before: "", hit: "X", after: "" });
+});
+
+test("多一個 CR 的行，改別行時不變", () => {
+  const { text, ...format } = decode("A\r\r\nB\r\n");
+  assert.equal(encode(text.replace("B", "C"), format), "A\r\r\nC\r\n");
+});
+
+test("提示文字：存檔失敗優先於刪除，唯讀檔不叫人按儲存", () => {
+  assert.match(noticeText({ notice: "deleted", error: null, readonly: null }), /按儲存/);
+  assert.match(noticeText({ notice: "deleted", error: "無法存檔：拒絕", readonly: null }), /拒絕/);
+  assert.doesNotMatch(noticeText({ notice: "deleted", error: null, readonly: "檔案太大" }), /儲存/);
+  assert.match(noticeText({ notice: "conflict", error: null, readonly: null }), /外部修改/);
+  assert.equal(noticeText({ notice: null, error: null, readonly: null }), null);
 });

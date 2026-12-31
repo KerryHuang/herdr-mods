@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, Input, InputState, TextView } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props } from "herdr";
-import { MAX_LENGTH, decode, diskState, encode, findMatches, nextMatch, readonlyReason, replaceMatches, snippet } from "./edit.js";
+import { MAX_LENGTH, decode, diskState, encode, findMatches, nextMatch, noticeText, readonlyReason, replaceMatches, snippet } from "./edit.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -61,12 +61,17 @@ const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", 
 const PER_FOLDER = 500, TOTAL = 5000;
 const MARKDOWN = /\.(md|markdown)$/i;
 const docKey = (on, path) => JSON.stringify([on, path]);
+// 完整路徑。磁碟機代號開頭的統一用 /，同一個檔案才不會變成兩份草稿。
+function fullPath(root, path) {
+  const full = /^([A-Za-z]:)?[\\/]/.test(path) ? path : under(root, path);
+  return /^[A-Za-z]:/.test(full) ? full.replaceAll("\\", "/") : full;
+}
 
 // 從磁碟原文算出文件的欄位。base 是磁碟原文，saved 是解碼後的已存內容，text 是目前內容。
 function contents(raw, on) {
   const { text, eol, bom } = decode(raw);
   const value = text.length > MAX_LENGTH ? text.slice(0, MAX_LENGTH) + "\n… (file truncated)" : text;
-  return { base: raw, text: value, saved: value, eol, bom, readonly: readonlyReason({ on, length: text.length }), notice: null, disk: null, error: null };
+  return { base: raw, text: value, saved: value, eol, bom, readonly: readonlyReason({ on, length: raw.length }), notice: null, disk: null, error: null };
 }
 
 async function directory(path, on) {
@@ -252,7 +257,19 @@ export default class Files extends View {
   }
 
   savable(doc) {
-    return Boolean(doc) && !doc.readonly && !doc.saving && (this.dirty(doc) || doc.notice === "deleted");
+    return Boolean(doc) && !doc.readonly && !doc.saving && doc.notice !== "conflict" && (this.dirty(doc) || doc.notice === "deleted");
+  }
+
+  // 離開後還要留著的：有未存修改，或按過儲存想重建卻還沒成功。
+  held(doc) {
+    return this.dirty(doc) || doc.rebuild;
+  }
+
+  // 這台機器上還沒存的檔案，不管檔案還在不在、是不是在目前的資料夾。
+  drafts() {
+    const base = fullPath(this.root ?? "/", "");
+    return [...this.docs.values()].filter(doc => doc.on === this.on && this.held(doc))
+      .map(doc => ({ doc, label: doc.path.startsWith(base) ? doc.path.slice(base.length) : doc.path }));
   }
 
   // 離開目前的檔案；有未存修改的留在 docs，回來時接著改。
@@ -260,7 +277,8 @@ export default class Files extends View {
     const doc = this.doc;
     if (doc) {
       doc.selection = this.code.selected_range();
-      if (!this.dirty(doc) && !doc.saving) this.docs.delete(doc.key);
+      doc.check = null;
+      if (!this.held(doc) && !doc.saving) this.docs.delete(doc.key);
     }
     this.code?.release(); this.code = null; this.doc = null;
   }
@@ -270,13 +288,14 @@ export default class Files extends View {
     this.file = path; this.fileError = null;
     const turn = this.turn = {}; // 之後又點了別的檔案，這次讀到的就不算
     if (!path || !cx) return;
-    const context = this.context, on = this.on, full = under(this.root, path);
+    const context = this.context, on = this.on, full = fullPath(this.root, path);
     cx.spawn(async cx => {
       const stale = () => this.turn !== turn || !this.current(context);
       try {
         const id = docKey(on, full);
         let doc = this.docs.get(id);
         if (doc) {
+          await cx.sleep(1); // 切換 space 時是從 render 進來的，離開 render 才能建編輯器
           if (stale()) return;
           this.open(doc);
           await this.checkDisk(cx);
@@ -286,7 +305,7 @@ export default class Files extends View {
         if (stale()) return;
         if (raw === null) { this.fileError = "This file is no longer available"; return; }
         if (raw.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
-        doc = { key: id, path: full, on, markdown: MARKDOWN.test(path), saving: false, selection: null, ...contents(raw, on) };
+        doc = { key: id, path: full, on, markdown: MARKDOWN.test(path), saving: false, rebuild: false, check: null, selection: null, ...contents(raw, on) };
         this.docs.set(id, doc);
         this.open(doc);
       } catch { if (!stale()) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
@@ -315,29 +334,31 @@ export default class Files extends View {
     if (!this.savable(doc)) return;
     // 存檔途中還能打字，所以只把送出的版本記成已存。
     const text = doc.text, raw = encode(text, doc), expected = doc.notice === "deleted" ? null : doc.base;
-    doc.saving = true; doc.error = null;
+    doc.saving = true; doc.error = null; doc.check = null;
+    doc.rebuild = expected === null;
     cx.notify();
     try {
       await writeTextFile(doc.path, raw, expected);
-      Object.assign(doc, { base: raw, saved: text, notice: null, disk: null });
+      Object.assign(doc, { base: raw, saved: text, notice: null, disk: null, rebuild: false });
     } catch (e) {
       const disk = await readTextFile(doc.path).catch(() => undefined);
       if (disk === undefined || disk === expected) doc.error = `無法存檔：${e?.message ?? e}`;
       else this.settle(doc, disk, cx);
     } finally {
       doc.saving = false;
-      if (this.doc !== doc && !this.dirty(doc)) this.docs.delete(doc.key);
+      if (this.doc !== doc && !this.held(doc)) this.docs.delete(doc.key);
       cx.notify();
     }
   }
 
   // 看目前的檔案有沒有被外部改過。讀不到就等下一次，存檔時還會再比對一次。
   async checkDisk(cx) {
-    const doc = this.doc, base = doc?.base;
+    const doc = this.doc;
     if (!doc || doc.saving) return;
+    const check = doc.check = {}; // 只採用最後一次檢查；存檔、處理衝突、離開都會讓它作廢
     let disk;
     try { disk = await readTextFile(doc.path, { on: doc.on }); } catch { return; }
-    if (this.doc !== doc || doc.saving || doc.base !== base) return;
+    if (this.doc !== doc || doc.check !== check) return;
     this.settle(doc, disk, cx);
     cx.notify();
   }
@@ -345,12 +366,15 @@ export default class Files extends View {
   settle(doc, disk, cx) {
     const state = diskState({ disk, base: doc.base, dirty: this.dirty(doc) });
     if (state === "reload") return this.reload(doc, disk, cx);
+    if (state !== "deleted") doc.rebuild = false;
+    if (state === "conflict") doc.error = null;
     doc.notice = state === "same" ? null : state;
     doc.disk = disk;
   }
 
   reload(doc, raw, cx) {
     const next = contents(raw, doc.on);
+    doc.rebuild = false;
     if (this.doc !== doc) { this.docs.delete(doc.key); return; }
     if (raw.includes("\0") || Boolean(next.readonly) !== Boolean(doc.readonly)) {
       doc.text = doc.saved; // 編輯器的唯讀設定不能改，重開一次
@@ -363,14 +387,34 @@ export default class Files extends View {
     this.rematch();
   }
 
+  // 外部換成太大或二進位的內容時，不讓人用小檔案的草稿蓋過去。
+  canKeep(doc) {
+    return !doc.disk.includes("\0") && !readonlyReason({ on: doc.on, length: doc.disk.length });
+  }
+
+  // 內容用我的，換行與 BOM 跟著外部版本；對方混用換行時沿用我的換行。
   keepMine(cx) {
     const doc = this.doc;
-    Object.assign(doc, { base: doc.disk, saved: decode(doc.disk).text, notice: null, disk: null });
+    if (doc?.notice !== "conflict" || doc.saving || !this.canKeep(doc)) return;
+    const { text, eol, bom } = decode(doc.disk);
+    Object.assign(doc, { base: doc.disk, saved: text, eol: eol === "mixed" ? doc.eol : eol, bom, notice: null, disk: null, check: null });
     cx.notify();
   }
 
   takeDisk(cx) {
-    this.reload(this.doc, this.doc.disk, cx);
+    const doc = this.doc;
+    if (doc?.notice !== "conflict" || doc.saving) return;
+    doc.check = null;
+    this.reload(doc, doc.disk, cx);
+    cx.notify();
+  }
+
+  // 檔案已被刪除，連草稿也不要了。
+  discard(cx) {
+    const doc = this.doc;
+    if (doc?.notice !== "deleted" || doc.saving) return;
+    doc.text = doc.saved; doc.rebuild = false;
+    this.show(null, cx);
     cx.notify();
   }
 
@@ -446,11 +490,19 @@ export default class Files extends View {
   }
 
   replaceOne(cx) {
-    const { find, doc } = this, match = find.matches[find.index];
-    if (!doc || doc.readonly || !match) return;
+    const { find, doc } = this;
+    if (!doc || doc.readonly) return;
+    doc.text = this.code.value();
+    this.rematch();
+    const { start, end } = this.code.selected_range(), match = find.matches[find.index];
+    if (!match) return;
     this.source = true;
+    if (match.start !== start || match.end !== end) { // 選取的不是符合處：先選到下一筆，看清楚再取代
+      this.select(find.index);
+      cx.notify();
+      return;
+    }
     const text = find.with.value();
-    this.code.set_selected_range(match);
     this.code.replace(text);
     doc.text = this.code.value();
     this.search(match.start + text.length);
@@ -459,7 +511,10 @@ export default class Files extends View {
 
   replaceAll(cx) {
     const { find, doc } = this;
-    if (!doc || doc.readonly || !find.matches.length) return;
+    if (!doc || doc.readonly) return;
+    doc.text = this.code.value();
+    this.rematch();
+    if (!find.matches.length) return;
     this.source = true;
     this.edit(replaceMatches(doc.text, find.matches, find.with.value()), find.matches[0].start);
     this.rematch();
@@ -497,7 +552,7 @@ export default class Files extends View {
   }
 
   unsaved(path) {
-    const doc = this.docs.get(docKey(this.on, under(this.root, path)));
+    const doc = this.docs.get(docKey(this.on, fullPath(this.root, path)));
     return Boolean(doc) && this.dirty(doc);
   }
 
@@ -549,13 +604,21 @@ export default class Files extends View {
 
   // 外部修改、刪除與存檔失敗的提示列。
   notice(t) {
-    const { notice, error } = this.doc;
-    const text = notice === "conflict" ? "檔案已在外部修改" : notice === "deleted" ? "檔案已被刪除，按儲存會重新建立" : error;
+    const doc = this.doc, conflict = doc.notice === "conflict", keep = conflict && this.canKeep(doc);
+    const text = noticeText(doc) + (conflict && !keep ? "，新版本無法在這裡編輯" : "");
     return h_flex().flex_none().px(12).py(6).gap(8).items_center().border_b(1).border_color(t.border).text_size(12)
       .child(div().flex_1().min_w(0).text_color(t.blocked).child(text))
-      .when(notice === "conflict", el => el
-        .child(this.button(t, "files-keep", "保留我的", cx => this.keepMine(cx)))
-        .child(this.button(t, "files-take", "載入新的", cx => this.takeDisk(cx))));
+      .when(keep, el => el.child(this.button(t, "files-keep", "保留我的", cx => this.keepMine(cx))))
+      .when(conflict, el => el.child(this.button(t, "files-take", "載入新的", cx => this.takeDisk(cx))))
+      .when(doc.notice === "deleted" && this.held(doc), el => el.child(this.button(t, "files-discard", "放棄", cx => this.discard(cx))));
+  }
+
+  // 清單最上方的未存檔案；檔案被刪除或不在這個資料夾時，也從這裡打開。
+  draftRows(t) {
+    return this.drafts().map(({ label }) => h_flex().id(`draft-${label}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+      .on_click((_e, cx) => this.show(label, cx))
+      .child(div().text_size(11).text_color(t.accent).child("●"))
+      .child(div().flex_1().min_w(0).truncate().child(label)));
   }
 
   body(t, font) {
@@ -589,7 +652,10 @@ export default class Files extends View {
         .when(this.savable(doc), el => el.child(this.button(t, "files-save", "儲存", cx => cx.spawn(cx => this.save(cx))))))
       .when(Boolean(doc?.notice || doc?.error), el => el.child(this.notice(t)))
       .when(Boolean(doc) && this.find.open, el => el.child(this.findBar(t)))
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
+      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6)
+        .when(this.drafts().length > 0, el => el.child(div().px(8).py(4).text_size(11).text_color(t.dim).child("未存的修改")).children(this.draftRows(t))
+          .child(div().h(1).flex_none().my(6).bg(t.border)))
+        .children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
       .when(Boolean(this.file), el => el.child(this.body(t, font)));
