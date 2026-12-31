@@ -64,7 +64,7 @@
   - `readonlyReason({ on, length }) → string | null`
   - `diskState({ disk: string | null, base: string, dirty: boolean }) → "same" | "reload" | "conflict" | "deleted"`
 
-- [ ] **Step 1: 寫失敗的測試**
+- [x] **Step 1: 寫失敗的測試**
 
 ```js
 import { test } from "node:test";
@@ -126,10 +126,10 @@ test("外部修改判斷", () => {
 });
 ```
 
-- [ ] **Step 2: 確認失敗**。Run: `npm test`。Expected: `files-md.test.mjs` 因找不到 `edit.js` 失敗，其餘測試通過。
-- [ ] **Step 3: 實作 `edit.js`**：尋找用跳脫後的 `RegExp`，旗標 `gu`，不分大小寫時加 `i`，不用 `toLowerCase()`。
-- [ ] **Step 4: 確認通過**。Run: `npm test`。Expected: 全部通過，exit code 0。
-- [ ] **Step 5: Commit** `feat(files-md): 加入尋找取代與換行還原邏輯`
+- [x] **Step 2: 確認失敗**。Run: `npm test`。Expected: `files-md.test.mjs` 因找不到 `edit.js` 失敗，其餘測試通過。
+- [x] **Step 3: 實作 `edit.js`**：尋找用跳脫後的 `RegExp`，旗標 `gu`，不分大小寫時加 `i`，不用 `toLowerCase()`。
+- [x] **Step 4: 確認通過**。Run: `npm test`。Expected: 全部通過，exit code 0。
+- [x] **Step 5: Commit** `feat(files-md): 加入尋找取代與換行還原邏輯`
 
 ### Task 3: 編輯、存檔與外部修改
 
@@ -144,13 +144,13 @@ test("外部修改判斷", () => {
   - `edit(text: string, selection?: {start, end})`：用全選加 `replace` 改內容，保留復原紀錄（Task 4 使用）。
   - `save(cx)`、`checkDisk(cx)`。
 
-- [ ] **Step 1: 改 `show`**：讀檔後建立或取回 `Doc`，`EditorState` 依 `readonly` 設定，並開啟 `soft_wrap`。`change` 事件更新 `doc.text`。離開檔案時記下游標位置；沒有未存修改的 `Doc` 從 `docs` 移除。非同步讀取回來後，先確認檔案與 context 都沒變才套用。太大的檔案照舊截斷顯示。
-- [ ] **Step 2: 實作 `save`**：唯讀、沒有修改或 `saving` 時不動作。先記下送出的 `text`，成功後只把 `saved`、`base` 設成送出的版本，所以存檔途中打的字仍算未存。失敗時重讀磁碟：內容與 `base` 不同就設 `notice`，相同就把原因寫進 `error`。
-- [ ] **Step 3: 實作 `checkDisk`**：監看到變動、每次 `refresh`、開啟有未存內容的檔案時執行；`saving` 時略過。照 `diskState` 處理：`reload` 用 `set_value` 更新並還原游標（超出長度就放到結尾）；`conflict`、`deleted` 設 `notice`。
-- [ ] **Step 4: 提示列**：衝突時顯示「檔案已在外部修改」與「保留我的」「載入新的」；「保留我的」把 `base` 設成 `disk`。刪除時顯示「檔案已被刪除，按儲存會重新建立」，並把 `base` 設成 `null`、允許存檔。`error` 顯示在同一位置。
-- [ ] **Step 5: 標題列與清單**：未存時顯示 `●` 與「儲存」，唯讀時顯示「唯讀」及原因；檔案清單裡未存的檔案標 `●`。Preview 改用 `doc.text`。外層 `on_key_down` 處理 Ctrl+S（Mac 用 Cmd）；Task 1 證實收不到時，改由 `nextCommand()` 接 `files-md.save`。
-- [ ] **Step 6: 安裝並檢查**。Run: `npm test`，再 `node scripts/install.mjs files-md`、`herdr-app status`。Expected: 都是 exit code 0，`errors` 沒有新增。
-- [ ] **Step 7: 實機驗證**，全部用 scratchpad 的測試 repo：
+- [x] **Step 1: 改 `show`**：讀檔後建立或取回 `Doc`，`EditorState` 依 `readonly` 設定，並開啟 `soft_wrap`。`change` 事件更新 `doc.text`。離開檔案時記下游標位置；沒有未存修改的 `Doc` 從 `docs` 移除。非同步讀取回來後，先確認檔案與 context 都沒變才套用。太大的檔案照舊截斷顯示。
+- [x] **Step 2: 實作 `save`**：唯讀、沒有修改或 `saving` 時不動作。先記下送出的 `text`，成功後只把 `saved`、`base` 設成送出的版本，所以存檔途中打的字仍算未存。失敗時重讀磁碟：內容與 `base` 不同就設 `notice`，相同就把原因寫進 `error`。
+- [x] **Step 3: 實作 `checkDisk`**：監看到變動、每次 `refresh`、開啟有未存內容的檔案時執行；`saving` 時略過。照 `diskState` 處理：`reload` 用 `set_value` 更新並還原游標（超出長度就放到結尾）；`conflict`、`deleted` 設 `notice`。
+- [x] **Step 4: 提示列**：衝突時顯示「檔案已在外部修改」與「保留我的」「載入新的」；「保留我的」把 `base` 設成 `disk`。刪除時顯示「檔案已被刪除，按儲存會重新建立」，並把 `base` 設成 `null`、允許存檔。`error` 顯示在同一位置。
+- [x] **Step 5: 標題列與清單**：未存時顯示 `●` 與「儲存」，唯讀時顯示「唯讀」及原因；檔案清單裡未存的檔案標 `●`。Preview 改用 `doc.text`。外層 `on_key_down` 處理 Ctrl+S（Mac 用 Cmd）；Task 1 證實收不到時，改由 `nextCommand()` 接 `files-md.save`。
+- [x] **Step 6: 安裝並檢查**。Run: `npm test`，再 `node scripts/install.mjs files-md`、`herdr-app status`。Expected: 都是 exit code 0，`errors` 沒有新增。
+- [x] **Step 7: 實機驗證**，全部用 scratchpad 的測試 repo：
   - CRLF 檔改一個字存檔，`git diff --stat` 為 1 行。
   - 未存時由外部改檔，出現提示，磁碟內容不變；兩個按鈕各試一次。
   - 沒有未存修改時由外部改檔，畫面自動更新。
@@ -158,7 +158,7 @@ test("外部修改判斷", () => {
   - 按下儲存後立刻繼續打字，字還在且顯示 `●`。
   - 快速連點兩個檔案，標題與內容一致；切換檔案與 space 再回來，未存內容還在。
   - 有遠端機器可用時確認遠端檔案唯讀，沒有就標「未驗證」。
-- [ ] **Step 8: Commit** `feat(files-md): Files 面板可編輯與存檔`
+- [x] **Step 8: Commit** `feat(files-md): Files 面板可編輯與存檔`
 
 ### Task 4: 尋找／取代列與文件
 
@@ -168,10 +168,10 @@ test("外部修改判斷", () => {
 **Interfaces:**
 - Consumes: Task 2 的 `findMatches`、`nextMatch`、`replaceMatches`；Task 3 的 `this.doc`、`edit`。
 
-- [ ] **Step 1: 尋找列**：Ctrl+F 開啟並聚焦，編輯器有單行選取時帶入該文字。輸入框改變時重新計算並顯示「第幾筆/共幾筆」，零筆顯示 `0/0`。Enter 與 `↓` 下一筆，Shift+Enter 與 `↑` 上一筆，`Aa` 切換大小寫，Esc 與 `✕` 關閉並把焦點還給編輯器。標題列放一個尋找按鈕。Mac 用 Cmd+F。
-- [ ] **Step 2: 跳到符合處**：Code 模式用 `set_selected_range` 選取，焦點留在尋找框。Preview 對每筆用 `highlight_range`，目前這筆用不同顏色。
-- [ ] **Step 3: 取代列**：Ctrl+H（Mac 為 Cmd+Alt+F）開啟，唯讀時不顯示。「取代」換掉目前這筆並跳到下一筆；「全部取代」呼叫一次 `edit(replaceMatches(...))`。在 Preview 按下時先切到 Code。
-- [ ] **Step 4: 更新文件**：`mods/files-md/README.md` 改寫唯讀說明、「它會做什麼」與已知限制（未存內容在關閉或重新載入時遺失、只有本機檔案能存、Code 模式不會標出全部符合處），並列出快捷鍵；刪掉「要按 `←` 再點一次才會更新」。根目錄 README 表格、`docs/install.md` 與 `MODS` 的說明改為「Files 面板預覽 Markdown、編輯與尋找／取代」。
-- [ ] **Step 5: 安裝並檢查**。Run: `npm test`，再 `node scripts/install.mjs files-md`、`herdr-app status`。Expected: 都是 exit code 0，`errors` 沒有新增。
-- [ ] **Step 6: 實機驗證**：中文尋找、前後跳轉與繞回、大小寫切換、單筆取代、全部取代後按一次 Ctrl+Z 還原、Preview 標色、唯讀檔不顯示取代。請使用者用中文輸入法在編輯器與尋找框各打一次。
-- [ ] **Step 7: Commit** `feat(files-md): 加入尋找與取代`
+- [x] **Step 1: 尋找列**：Ctrl+F 開啟並聚焦，編輯器有單行選取時帶入該文字。輸入框改變時重新計算並顯示「第幾筆/共幾筆」，零筆顯示 `0/0`。Enter 與 `↓` 下一筆，Shift+Enter 與 `↑` 上一筆，`Aa` 切換大小寫，Esc 與 `✕` 關閉並把焦點還給編輯器。標題列放一個尋找按鈕。Mac 用 Cmd+F。
+- [x] **Step 2: 跳到符合處**：Code 模式用 `set_selected_range` 選取，焦點留在尋找框。Preview 對每筆用 `highlight_range`，目前這筆用不同顏色。
+- [x] **Step 3: 取代列**：Ctrl+H（Mac 為 Cmd+Alt+F）開啟，唯讀時不顯示。「取代」換掉目前這筆並跳到下一筆；「全部取代」呼叫一次 `edit(replaceMatches(...))`。在 Preview 按下時先切到 Code。
+- [x] **Step 4: 更新文件**：`mods/files-md/README.md` 改寫唯讀說明、「它會做什麼」與已知限制（未存內容在關閉或重新載入時遺失、只有本機檔案能存、Code 模式不會標出全部符合處），並列出快捷鍵；刪掉「要按 `←` 再點一次才會更新」。根目錄 README 表格、`docs/install.md` 與 `MODS` 的說明改為「Files 面板預覽 Markdown、編輯與尋找／取代」。
+- [x] **Step 5: 安裝並檢查**。Run: `npm test`，再 `node scripts/install.mjs files-md`、`herdr-app status`。Expected: 都是 exit code 0，`errors` 沒有新增。
+- [x] **Step 6: 實機驗證**：中文尋找、前後跳轉與繞回、大小寫切換、單筆取代、全部取代後按一次 Ctrl+Z 還原、Preview 標色、唯讀檔不顯示取代。請使用者用中文輸入法在編輯器與尋找框各打一次。
+- [x] **Step 7: Commit** `feat(files-md): 加入尋找與取代`

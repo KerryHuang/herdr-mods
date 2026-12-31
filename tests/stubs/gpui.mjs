@@ -6,7 +6,7 @@ export const Editor = { new: element }, Input = { new: element }, TextView = { m
 class Text {
   constructor(o = {}) { this.options = o; this.text = o.value ?? ""; this.range = { start: 0, end: 0 }; this.handlers = {}; }
   value() { return this.text; }
-  set_value(v) { this.text = v; this.range = { start: 0, end: 0 }; this.handlers.change?.({}, this.cx); }
+  set_value(v) { this.text = v; this.range = { start: 0, end: 0 }; } // 跟真的一樣不觸發 change
   selected_range() { return this.range; }
   set_selected_range(r) { this.range = r; }
   replace(v) {

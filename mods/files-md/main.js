@@ -1,9 +1,9 @@
-// Modified from the "files" mod shipped with Herdr 0.1.21 (Apache-2.0): adds a Preview | Code switch for Markdown, editing and saving.
+// Modified from the "files" mod shipped with Herdr 0.1.21 (Apache-2.0): adds a Preview | Code switch for Markdown, editing, saving, find and replace.
 // A lazy file browser for the focused pane's folder, with bounded previews.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, Input, InputState, TextView } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props } from "herdr";
-import { MAX_LENGTH, decode, diskState, encode, readonlyReason } from "./edit.js";
+import { MAX_LENGTH, decode, diskState, encode, findMatches, nextMatch, readonlyReason, replaceMatches, snippet } from "./edit.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -99,6 +99,7 @@ export default class Files extends View {
     this.saved = new Map();
     this.docs = new Map(); // 開著的檔案，以及離開後還沒存的內容
     this.handle = cx.focus_handle();
+    this.find = { open: false, replace: false, caseSensitive: false, matches: [], index: -1 };
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
@@ -302,9 +303,11 @@ export default class Files extends View {
     code.on("change", (_e, cx) => {
       if (this.code !== code || doc.readonly) return;
       doc.text = code.value();
+      this.rematch();
       cx.notify();
     });
     this.doc = doc; this.code = code;
+    this.rematch();
   }
 
   async save(cx) {
@@ -357,6 +360,7 @@ export default class Files extends View {
     Object.assign(doc, next);
     this.code.set_value(doc.text);
     this.code.set_selected_range({ start: clamp(start), end: clamp(end) });
+    this.rematch();
   }
 
   keepMine(cx) {
@@ -370,11 +374,109 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // 換掉整份內容，一次 Ctrl+Z 就能復原。
+  edit(text, cursor) {
+    this.code.set_selected_range({ start: 0, end: this.code.value().length });
+    this.code.replace(text);
+    this.code.set_selected_range({ start: cursor, end: cursor });
+    this.doc.text = this.code.value();
+  }
+
+  openFind(replace, cx) {
+    if (!this.doc) return;
+    const find = this.find;
+    if (!find.query) {
+      find.query = InputState.new({ placeholder: "尋找" });
+      find.with = InputState.new({ placeholder: "取代為" });
+      find.query.on("change", (_e, cx) => { this.search(); cx.notify(); });
+      find.query.on("submit", (e, cx) => this.step(Boolean(e?.shift), cx));
+      find.with.on("submit", (_e, cx) => this.replaceOne(cx));
+    }
+    find.open = true; find.replace = replace && !this.doc.readonly;
+    const { start, end } = this.code.selected_range(), picked = this.doc.text.slice(start, end);
+    if (picked && !picked.includes("\n")) find.query.set_value(picked);
+    find.query.set_selected_range({ start: 0, end: find.query.value().length });
+    find.query.focus();
+    this.search();
+    cx.notify();
+  }
+
+  closeFind(cx) {
+    this.find.open = false;
+    this.focusCode();
+    cx.notify();
+  }
+
+  // 焦點回到編輯器，內文才看得到選取底色。
+  focusCode() {
+    if (this.doc && (this.source || !this.doc.markdown)) this.code.focus();
+    else this.handle.focus?.();
+  }
+
+  // 內容變了就重算，不移動游標。
+  rematch() {
+    const find = this.find;
+    if (!find.open || !this.doc) return;
+    find.matches = findMatches(this.doc.text, find.query.value(), find.caseSensitive);
+    find.index = nextMatch(find.matches, this.code.selected_range().start, false);
+  }
+
+  search(from = this.code?.selected_range().start) {
+    if (!this.find.open || !this.doc) return;
+    this.rematch();
+    this.select(nextMatch(this.find.matches, from, false));
+  }
+
+  select(index) {
+    this.find.index = index;
+    if (index >= 0) this.code.set_selected_range(this.find.matches[index]);
+  }
+
+  step(backwards, cx) {
+    if (!this.doc) return;
+    const { start, end } = this.code.selected_range();
+    this.select(nextMatch(this.find.matches, backwards ? start : end, backwards));
+    cx.notify();
+  }
+
+  toggleCase(cx) {
+    this.find.caseSensitive = !this.find.caseSensitive;
+    this.search();
+    cx.notify();
+  }
+
+  replaceOne(cx) {
+    const { find, doc } = this, match = find.matches[find.index];
+    if (!doc || doc.readonly || !match) return;
+    this.source = true;
+    const text = find.with.value();
+    this.code.set_selected_range(match);
+    this.code.replace(text);
+    doc.text = this.code.value();
+    this.search(match.start + text.length);
+    cx.notify();
+  }
+
+  replaceAll(cx) {
+    const { find, doc } = this;
+    if (!doc || doc.readonly || !find.matches.length) return;
+    this.source = true;
+    this.edit(replaceMatches(doc.text, find.matches, find.with.value()), find.matches[0].start);
+    this.rematch();
+    cx.notify();
+  }
+
   key(e, cx) {
-    const mod = window()?.platform === "macos" ? "cmd" : "ctrl";
-    if (e.keystroke !== `${mod}-s` || !this.doc) return;
+    if (!this.doc) return;
+    const mac = window()?.platform === "macos", m = e.modifiers;
+    const mod = mac ? m.platform && !m.control : m.control && !m.platform;
+    const plain = mod && !m.alt && !m.shift;
+    if (plain && e.key === "s") cx.spawn(cx => this.save(cx));
+    else if (plain && e.key === "f") this.openFind(false, cx);
+    else if (mac ? mod && m.alt && !m.shift && e.key === "f" : plain && e.key === "h") this.openFind(true, cx);
+    else if (e.key === "escape" && this.find.open) this.closeFind(cx);
+    else return;
     cx.stop_propagation();
-    cx.spawn(cx => this.save(cx));
   }
 
   rows(prefix, depth, out, t) {
@@ -415,6 +517,36 @@ export default class Files extends View {
       .hover(s => s.bg(t.hover)).on_click((_e, cx) => action(cx)).child(label);
   }
 
+  findBar(t) {
+    const { find, doc } = this, match = find.matches[find.index];
+    const field = state => div().flex_1().min_w(0).h(26).px(8).py(3).rounded(5).border_1().border_color(t.border).child(Input.new(state));
+    const go = backwards => cx => { this.step(backwards, cx); this.focusCode(); };
+    const row = () => h_flex().gap(6).items_center();
+    const seen = match && snippet(doc.text, match);
+    return v_flex().flex_none().px(12).py(6).gap(6).border_b(1).border_color(t.border).text_size(12)
+      .child(row().child(field(find.query))
+        .child(div().flex_none().text_color(t.dim).child(`${find.index + 1}/${find.matches.length}`))
+        .child(this.button(t, "files-case", "Aa", cx => this.toggleCase(cx)).when(find.caseSensitive, el => el.bg(t.selected)))
+        .child(this.button(t, "files-prev", "↑", go(true)))
+        .child(this.button(t, "files-next", "↓", go(false)))
+        .child(this.button(t, "files-find-close", "✕", cx => this.closeFind(cx))))
+      .when(find.replace && !doc.readonly, el => el.child(row().child(field(find.with))
+        .child(this.button(t, "files-replace", "取代", cx => { this.replaceOne(cx); this.focusCode(); }))
+        .child(this.button(t, "files-replace-all", "全部取代", cx => { this.replaceAll(cx); this.focusCode(); }))))
+      .when(Boolean(seen), el => el.child(h_flex().overflow_hidden().whitespace_nowrap().text_color(t.muted)
+        .child(div().flex_none().text_color(t.dim).child(`第 ${seen.line} 行：`))
+        .child(div().flex_none().child(seen.before))
+        .child(div().flex_none().rounded(3).bg(t.selected).text_color(t.accent).child(seen.hit))
+        .child(div().flex_1().min_w(0).truncate().child(seen.after))));
+  }
+
+  // Preview 標出全部符合處；太多時只標前 1000 筆，避免拖慢畫面。
+  marked(view, t) {
+    const { find } = this;
+    if (find.open) find.matches.slice(0, 1000).forEach(({ start, end }, i) => { view = view.highlight_range(start, end, i === find.index ? t.accent : t.selected); });
+    return view;
+  }
+
   // 外部修改、刪除與存檔失敗的提示列。
   notice(t) {
     const { notice, error } = this.doc;
@@ -430,7 +562,7 @@ export default class Files extends View {
     if (!this.code) return div().p(12).text_color(t.dim).child(this.fileError || "Loading file…");
     if (this.doc.markdown && !this.source)
       return div().id(`files-preview-${this.file}`).track_focus(this.handle).flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).text_size(font.ui_font_size ?? 14)
-        .child(TextView.markdown(`files-markdown-${this.file}`, this.doc.text).selectable(true));
+        .child(this.marked(TextView.markdown(`files-markdown-${this.file}`, this.doc.text).selectable(true), t));
     return Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0);
   }
 
@@ -451,9 +583,12 @@ export default class Files extends View {
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
         .when(Boolean(doc) && this.dirty(doc), el => el.child(div().flex_none().text_size(11).text_color(t.accent).child("●")))
         .when(Boolean(doc?.readonly), el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(`唯讀 · ${doc.readonly}`)))
+        .when(Boolean(doc), el => el.child(div().id("files-find").flex_none().p(3).rounded(5).cursor_pointer().hover(s => s.bg(t.hover))
+          .on_click((_e, cx) => this.find.open ? this.closeFind(cx) : this.openFind(true, cx)).child(svg("mods/files-md/search.svg").size(13).text_color(t.muted))))
         .when(Boolean(doc?.markdown), el => el.child(this.modes(t)))
         .when(this.savable(doc), el => el.child(this.button(t, "files-save", "儲存", cx => cx.spawn(cx => this.save(cx))))))
       .when(Boolean(doc?.notice || doc?.error), el => el.child(this.notice(t)))
+      .when(Boolean(doc) && this.find.open, el => el.child(this.findBar(t)))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))

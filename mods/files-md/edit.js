@@ -50,3 +50,16 @@ export function diskState({ disk, base, dirty }) {
   if (disk === null) return "deleted";
   return dirty ? "conflict" : "reload";
 }
+
+// 尋找列的預覽：這一筆在第幾行，以及同一行的前後文。
+export function snippet(text, { start, end }) {
+  const from = text.lastIndexOf("\n", start - 1) + 1, to = text.indexOf("\n", end);
+  // 用字元切，不把 emoji 切成一半
+  const before = Array.from(text.slice(start === 0 ? 0 : from, start)), after = Array.from(text.slice(end, to < 0 ? text.length : to).slice(0, 200));
+  return {
+    line: text.slice(0, start).split("\n").length,
+    before: before.length > 12 ? "…" + before.slice(-12).join("") : before.join(""),
+    hit: text.slice(start, end),
+    after: after.slice(0, 60).join(""),
+  };
+}

@@ -205,3 +205,92 @@ test("遠端與太大的檔案唯讀，不會寫入", async () => {
   await p.save(cx);
   assert.equal(disk("b.md"), big);
 });
+
+const press = (p, key, mods = {}) => p.key({ key, modifiers: { control: false, alt: false, shift: false, platform: false, ...mods } }, cx);
+const query = (p, text) => { const q = p.find.query; q.set_selected_range({ start: 0, end: q.value().length }); q.replace(text); }; // 像使用者打字
+const place = p => `${p.find.index + 1}/${p.find.matches.length}`;
+
+test("Ctrl+F 帶入選取的字，前後跳轉會繞回，Esc 關閉", async () => {
+  const p = await panel({ "a.js": "foo 安裝 Foo\n安裝" });
+  await open(p, "a.js");
+  p.code.set_selected_range({ start: 0, end: 3 });
+  press(p, "f", { control: true });
+  assert.equal(p.find.open, true);
+  assert.equal(p.find.query.value(), "foo");
+  assert.equal(place(p), "1/2");
+  p.step(false, cx);
+  assert.deepEqual(p.code.selected_range(), { start: 7, end: 10 });
+  p.step(false, cx);
+  assert.equal(place(p), "1/2");
+  p.step(true, cx);
+  assert.equal(place(p), "2/2");
+  query(p, "安裝");
+  assert.equal(p.find.matches.length, 2);
+  query(p, "沒有");
+  assert.equal(place(p), "0/0");
+  press(p, "escape");
+  assert.equal(p.find.open, false);
+});
+
+test("區分大小寫", async () => {
+  const p = await panel({ "a.js": "foo Foo" });
+  await open(p, "a.js");
+  p.openFind(false, cx); query(p, "Foo");
+  assert.equal(p.find.matches.length, 2);
+  p.toggleCase(cx);
+  assert.equal(place(p), "1/1");
+});
+
+test("取代一筆後跳到下一筆；取代字含有原字也不會重複取代", async () => {
+  const p = await panel({ "a.js": "a a a" });
+  await open(p, "a.js");
+  p.openFind(true, cx); query(p, "a"); p.find.with.set_value("aa");
+  p.replaceOne(cx);
+  assert.equal(p.code.value(), "aa a a");
+  p.replaceOne(cx);
+  assert.equal(p.code.value(), "aa aa a");
+  assert.equal(p.dirty(p.doc), true);
+});
+
+test("在 Preview 全部取代：先切到 Code，一次換完", async () => {
+  const p = await panel({ "a.md": "舊 舊\r\n舊" });
+  await open(p, "a.md");
+  p.openFind(true, cx); query(p, "舊"); p.find.with.set_value("$&新");
+  p.replaceAll(cx);
+  assert.equal(p.source, true);
+  assert.equal(p.code.value(), "$&新 $&新\n$&新");
+  assert.equal(place(p), "0/0");
+  await p.save(cx);
+  assert.equal(disk("a.md"), "$&新 $&新\r\n$&新");
+});
+
+test("唯讀檔案能尋找，不能取代", async () => {
+  const p = await panel({ "a.js": "foo" }, { machine: "server" });
+  await open(p, "a.js");
+  press(p, "h", { control: true });
+  assert.equal(p.find.open, true);
+  query(p, "foo"); p.find.with.set_value("x");
+  p.replaceOne(cx); p.replaceAll(cx);
+  assert.equal(p.code.value(), "foo");
+  assert.equal(place(p), "1/1");
+});
+
+test("打字、外部更新、換檔後，符合處跟著更新", async () => {
+  const p = await panel({ "a.js": "foo", "b.js": "foo foo foo" });
+  await open(p, "a.js");
+  p.openFind(false, cx); query(p, "foo");
+  type(p, "foo ");
+  assert.equal(p.find.matches.length, 2);
+  await open(p, "b.js");
+  assert.equal(p.find.matches.length, 3);
+  await outside(p, "b.js", "foo");
+  assert.equal(p.find.matches.length, 1);
+});
+
+test("Ctrl+S 存檔", async () => {
+  const p = await panel({ "a.js": "x" });
+  await open(p, "a.js");
+  type(p, "1");
+  press(p, "s", { control: true }); await tick();
+  assert.equal(disk("a.js"), "1x");
+});

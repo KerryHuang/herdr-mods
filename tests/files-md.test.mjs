@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decode, diskState, encode, findMatches, nextMatch, readonlyReason, replaceMatches } from "../mods/files-md/edit.js";
+import { decode, diskState, encode, findMatches, nextMatch, readonlyReason, replaceMatches, snippet } from "../mods/files-md/edit.js";
 
 test("換行與 BOM 讀寫後不變", () => {
   for (const raw of ["", "a", "a\nb\n", "a\r\nb\r\n", "\uFEFFa\r\nb", "a\r\nb\nc"]) {
@@ -54,4 +54,15 @@ test("外部修改判斷", () => {
   assert.equal(diskState({ disk: "b", base: "a", dirty: false }), "reload");
   assert.equal(diskState({ disk: "b", base: "a", dirty: true }), "conflict");
   assert.equal(diskState({ disk: null, base: "a", dirty: false }), "deleted");
+});
+
+test("預覽目前這一筆：行號與前後文", () => {
+  const text = "第一行\n執行舊名稱的程式\n第三行";
+  const [m] = findMatches(text, "舊名稱", false);
+  assert.deepEqual(snippet(text, m), { line: 2, before: "執行", hit: "舊名稱", after: "的程式" });
+  const long = "a".repeat(50) + "X" + "b".repeat(100);
+  const s = snippet(long, { start: 50, end: 51 });
+  assert.equal(s.before, "…" + "a".repeat(12));
+  assert.equal(s.after, "b".repeat(60));
+  assert.deepEqual(snippet("X", { start: 0, end: 1 }), { line: 1, before: "", hit: "X", after: "" });
 });

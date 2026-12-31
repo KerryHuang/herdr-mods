@@ -42,7 +42,7 @@ node scripts/install.mjs
 
 ```text
 可安裝的 mod：
-  1. files-md     Files 面板預覽 Markdown
+  1. files-md     Files 面板預覽 Markdown、編輯與尋找取代
   2. usage-panel  左側欄顯示 AI 額度與本機系統狀態（只支援 Windows、macOS）
   3. revive-bar   左側欄顯示對話有沒有被 Revive 記住與接回（要先裝 Revive）
 要裝哪些？（例如 1,2；直接按 Enter 全裝）
@@ -68,7 +68,7 @@ node scripts/install.mjs files-md usage-panel
 ## 確認結果
 
 - 最後一行是「已切換到新版面 …」或「只更新檔案」，就是成功；失敗會顯示「安裝失敗：」和原因。
-- `files-md`：打開 Files 面板，點一個 `.md` 檔，右上角有 `Preview｜Code`。
+- `files-md`：打開 Files 面板，點一個 `.md` 檔，右上角有放大鏡與 `Preview｜Code`。
 - `usage-panel`：左側欄底部有「AI 額度（已用）」和「本機」兩區。剛裝好時數字會先顯示 `--`，幾秒內更新。
 - `revive-bar`：左側欄底部有「對話接回」一列，點一下會打開 Revive 視窗。快速鍵要自己加，見[它的說明](../mods/revive-bar/README.md#快速鍵)。
 
