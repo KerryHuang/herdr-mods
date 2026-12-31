@@ -4,7 +4,7 @@
 
 | mod | 功能 | 平台 | 授權 |
 |---|---|---|---|
-| [files-md](mods/files-md/README.md) | Files 面板預覽 Markdown，可切換 Preview／Code | Windows、macOS（Linux 未測試） | Apache 2.0 |
+| [files-md](mods/files-md/README.md) | Files 面板預覽 Markdown、改檔存檔、尋找與取代 | Windows、macOS（Linux 未測試） | Apache 2.0 |
 | [usage-panel](mods/usage-panel/README.md) | 左側欄顯示 AI 已用額度與本機系統狀態 | Windows、macOS | MIT |
 | [revive-bar](mods/revive-bar/README.md) | 左側欄顯示對話有沒有被 [Revive](https://github.com/dmazlum/herdr-revive) 記住與接回，點一下打開它 | Windows、macOS（Linux 未測試） | MIT |
 
