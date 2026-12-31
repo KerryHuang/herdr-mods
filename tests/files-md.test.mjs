@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decode, diskState, encode, findMatches, nextMatch, readonlyReason, replaceMatches } from "../mods/files-md/edit.js";
+
+test("換行與 BOM 讀寫後不變", () => {
+  for (const raw of ["", "a", "a\nb\n", "a\r\nb\r\n", "\uFEFFa\r\nb", "a\r\nb\nc"]) {
+    const { text, eol, bom } = decode(raw);
+    assert.equal(encode(text, { eol, bom }), raw);
+  }
+  assert.deepEqual(decode("\uFEFFa\r\nb"), { text: "a\nb", eol: "\r\n", bom: true });
+  assert.equal(decode("a\r\nb\nc").eol, "mixed");
+});
+
+test("尋找：中文、大小寫、不重疊、零筆", () => {
+  assert.deepEqual(findMatches("安裝與安裝", "安裝", false), [{ start: 0, end: 2 }, { start: 3, end: 5 }]);
+  assert.equal(findMatches("Foo foo", "foo", false).length, 2);
+  assert.deepEqual(findMatches("Foo foo", "foo", true), [{ start: 4, end: 7 }]);
+  assert.equal(findMatches("aaa", "aa", true).length, 1);
+  assert.deepEqual(findMatches("abc", "x", false), []);
+  assert.deepEqual(findMatches("abc", "", false), []);
+});
+
+test("尋找：特殊符號當純文字，位置不受大小寫轉換影響", () => {
+  assert.deepEqual(findMatches("a.b axb", "a.b", false), [{ start: 0, end: 3 }]);
+  assert.equal(findMatches("f(*)", "(*)", false).length, 1);
+  assert.deepEqual(findMatches("İİ foo", "FOO", false), [{ start: 3, end: 6 }]);
+});
+
+test("上一筆／下一筆會繞回", () => {
+  const m = [{ start: 2, end: 4 }, { start: 8, end: 10 }];
+  assert.equal(nextMatch(m, 4, false), 1);
+  assert.equal(nextMatch(m, 10, false), 0);
+  assert.equal(nextMatch(m, 8, true), 0);
+  assert.equal(nextMatch(m, 2, true), 1);
+  assert.equal(nextMatch([], 0, false), -1);
+});
+
+test("取代：$& 當純文字，可取代成空字串", () => {
+  const text = "a-a";
+  const m = findMatches(text, "a", true);
+  assert.equal(replaceMatches(text, m, "$&"), "$&-$&");
+  assert.equal(replaceMatches(text, m, ""), "-");
+  assert.equal(replaceMatches(text, m.slice(0, 1), "bb"), "bb-a");
+});
+
+test("唯讀判斷", () => {
+  assert.equal(readonlyReason({ on: null, length: 400000 }), null);
+  assert.match(readonlyReason({ on: "server", length: 1 }), /遠端/);
+  assert.match(readonlyReason({ on: null, length: 400001 }), /太大/);
+});
+
+test("外部修改判斷", () => {
+  assert.equal(diskState({ disk: "a", base: "a", dirty: true }), "same");
+  assert.equal(diskState({ disk: "b", base: "a", dirty: false }), "reload");
+  assert.equal(diskState({ disk: "b", base: "a", dirty: true }), "conflict");
+  assert.equal(diskState({ disk: null, base: "a", dirty: false }), "deleted");
+});
