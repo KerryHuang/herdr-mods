@@ -1,8 +1,9 @@
-// Modified from the "files" mod shipped with Herdr 0.1.21 (Apache-2.0): adds a Preview | Code switch for Markdown.
-// A lazy file browser for the focused pane's folder, with bounded read-only previews.
+// Modified from the "files" mod shipped with Herdr 0.1.21 (Apache-2.0): adds a Preview | Code switch for Markdown, editing and saving.
+// A lazy file browser for the focused pane's folder, with bounded previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { MAX_LENGTH, decode, diskState, encode, readonlyReason } from "./edit.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -59,6 +60,14 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
 const MARKDOWN = /\.(md|markdown)$/i;
+const docKey = (on, path) => JSON.stringify([on, path]);
+
+// 從磁碟原文算出文件的欄位。base 是磁碟原文，saved 是解碼後的已存內容，text 是目前內容。
+function contents(raw, on) {
+  const { text, eol, bom } = decode(raw);
+  const value = text.length > MAX_LENGTH ? text.slice(0, MAX_LENGTH) + "\n… (file truncated)" : text;
+  return { base: raw, text: value, saved: value, eol, bom, readonly: readonlyReason({ on, length: text.length }), notice: null, disk: null, error: null };
+}
 
 async function directory(path, on) {
   const windowsDirectory = async () => {
@@ -88,6 +97,8 @@ async function directory(path, on) {
 export default class Files extends View {
   init(_props, cx) {
     this.saved = new Map();
+    this.docs = new Map(); // 開著的檔案，以及離開後還沒存的內容
+    this.handle = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
@@ -117,6 +128,7 @@ export default class Files extends View {
           if (paths.length && context.watch === watch && this.current(context)) {
             context.dirtyAt = Date.now() + 1;
             this.refreshIfDue(cx);
+            this.checkDisk(cx);
           }
         }
       } catch {
@@ -209,6 +221,7 @@ export default class Files extends View {
         if (this.context === context) this.loading = false;
         cx.notify();
       }
+      if (this.current(context)) await this.checkDisk(cx);
     });
   }
 
@@ -233,25 +246,135 @@ export default class Files extends View {
     cx.notify();
   }
 
+  dirty(doc) {
+    return doc.text !== doc.saved;
+  }
+
+  savable(doc) {
+    return Boolean(doc) && !doc.readonly && !doc.saving && (this.dirty(doc) || doc.notice === "deleted");
+  }
+
+  // 離開目前的檔案；有未存修改的留在 docs，回來時接著改。
+  leave() {
+    const doc = this.doc;
+    if (doc) {
+      doc.selection = this.code.selected_range();
+      if (!this.dirty(doc) && !doc.saving) this.docs.delete(doc.key);
+    }
+    this.code?.release(); this.code = null; this.doc = null;
+  }
+
   show(path, cx) {
-    this.code?.release(); this.code = null; this.markdown = null; this.file = path; this.fileError = null;
+    this.leave();
+    this.file = path; this.fileError = null;
+    const turn = this.turn = {}; // 之後又點了別的檔案，這次讀到的就不算
     if (!path || !cx) return;
-    const context = this.context, root = this.root, on = this.on;
+    const context = this.context, on = this.on, full = under(this.root, path);
     cx.spawn(async cx => {
+      const stale = () => this.turn !== turn || !this.current(context);
       try {
-        const text = await readTextFile(under(root, path), { on });
-        if (this.file !== path || !this.current(context)) return;
-        if (text === null) { this.fileError = "This file is no longer available"; return; }
-        if (text.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
-        const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
-        const value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
-        if (MARKDOWN.test(path)) this.markdown = value;
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true,
-          value,
-          syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
-      } catch { if (this.file === path && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
+        const id = docKey(on, full);
+        let doc = this.docs.get(id);
+        if (doc) {
+          if (stale()) return;
+          this.open(doc);
+          await this.checkDisk(cx);
+          return;
+        }
+        const raw = await readTextFile(full, { on });
+        if (stale()) return;
+        if (raw === null) { this.fileError = "This file is no longer available"; return; }
+        if (raw.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
+        doc = { key: id, path: full, on, markdown: MARKDOWN.test(path), saving: false, selection: null, ...contents(raw, on) };
+        this.docs.set(id, doc);
+        this.open(doc);
+      } catch { if (!stale()) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
     });
+  }
+
+  open(doc) {
+    const t = theme(), ext = this.file.includes(".") ? this.file.split(".").pop() : "txt";
+    const code = EditorState.new({ language: LANG[ext] ?? ext, readonly: Boolean(doc.readonly), soft_wrap: true,
+      value: doc.text,
+      syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+    if (doc.selection) code.set_selected_range(doc.selection);
+    code.on("change", (_e, cx) => {
+      if (this.code !== code || doc.readonly) return;
+      doc.text = code.value();
+      cx.notify();
+    });
+    this.doc = doc; this.code = code;
+  }
+
+  async save(cx) {
+    const doc = this.doc;
+    if (!this.savable(doc)) return;
+    // 存檔途中還能打字，所以只把送出的版本記成已存。
+    const text = doc.text, raw = encode(text, doc), expected = doc.notice === "deleted" ? null : doc.base;
+    doc.saving = true; doc.error = null;
+    cx.notify();
+    try {
+      await writeTextFile(doc.path, raw, expected);
+      Object.assign(doc, { base: raw, saved: text, notice: null, disk: null });
+    } catch (e) {
+      const disk = await readTextFile(doc.path).catch(() => undefined);
+      if (disk === undefined || disk === expected) doc.error = `無法存檔：${e?.message ?? e}`;
+      else this.settle(doc, disk, cx);
+    } finally {
+      doc.saving = false;
+      if (this.doc !== doc && !this.dirty(doc)) this.docs.delete(doc.key);
+      cx.notify();
+    }
+  }
+
+  // 看目前的檔案有沒有被外部改過。讀不到就等下一次，存檔時還會再比對一次。
+  async checkDisk(cx) {
+    const doc = this.doc, base = doc?.base;
+    if (!doc || doc.saving) return;
+    let disk;
+    try { disk = await readTextFile(doc.path, { on: doc.on }); } catch { return; }
+    if (this.doc !== doc || doc.saving || doc.base !== base) return;
+    this.settle(doc, disk, cx);
+    cx.notify();
+  }
+
+  settle(doc, disk, cx) {
+    const state = diskState({ disk, base: doc.base, dirty: this.dirty(doc) });
+    if (state === "reload") return this.reload(doc, disk, cx);
+    doc.notice = state === "same" ? null : state;
+    doc.disk = disk;
+  }
+
+  reload(doc, raw, cx) {
+    const next = contents(raw, doc.on);
+    if (this.doc !== doc) { this.docs.delete(doc.key); return; }
+    if (raw.includes("\0") || Boolean(next.readonly) !== Boolean(doc.readonly)) {
+      doc.text = doc.saved; // 編輯器的唯讀設定不能改，重開一次
+      return this.show(this.file, cx);
+    }
+    const { start, end } = this.code.selected_range(), clamp = n => Math.min(n, next.text.length);
+    Object.assign(doc, next);
+    this.code.set_value(doc.text);
+    this.code.set_selected_range({ start: clamp(start), end: clamp(end) });
+  }
+
+  keepMine(cx) {
+    const doc = this.doc;
+    Object.assign(doc, { base: doc.disk, saved: decode(doc.disk).text, notice: null, disk: null });
+    cx.notify();
+  }
+
+  takeDisk(cx) {
+    this.reload(this.doc, this.doc.disk, cx);
+    cx.notify();
+  }
+
+  key(e, cx) {
+    const mod = window()?.platform === "macos" ? "cmd" : "ctrl";
+    if (e.keystroke !== `${mod}-s` || !this.doc) return;
+    cx.stop_propagation();
+    cx.spawn(cx => this.save(cx));
   }
 
   rows(prefix, depth, out, t) {
@@ -264,10 +387,16 @@ export default class Files extends View {
         .child(entry.dir ? svg(`mods/files-md/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/files-md/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
+        .when(!entry.dir && this.unsaved(path), el => el.child(div().text_size(11).text_color(t.accent).child("●")))
         .when(Boolean(mark), el => el.child(div().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark))));
       if (entry.dir && open) this.rows(path, depth + 1, out, t);
     }
     return out;
+  }
+
+  unsaved(path) {
+    const doc = this.docs.get(docKey(this.on, under(this.root, path)));
+    return Boolean(doc) && this.dirty(doc);
   }
 
   // Preview | Code, shown while a Markdown file is open. The choice stays for the next file.
@@ -281,11 +410,27 @@ export default class Files extends View {
     return h_flex().flex_none().gap(2).p(1).rounded(6).border_1().border_color(t.border).child(mode("Preview", false)).child(mode("Code", true));
   }
 
+  button(t, id, label, action) {
+    return div().id(id).flex_none().px(8).py(2).rounded(5).border_1().border_color(t.border).cursor_pointer().text_size(11.5)
+      .hover(s => s.bg(t.hover)).on_click((_e, cx) => action(cx)).child(label);
+  }
+
+  // 外部修改、刪除與存檔失敗的提示列。
+  notice(t) {
+    const { notice, error } = this.doc;
+    const text = notice === "conflict" ? "檔案已在外部修改" : notice === "deleted" ? "檔案已被刪除，按儲存會重新建立" : error;
+    return h_flex().flex_none().px(12).py(6).gap(8).items_center().border_b(1).border_color(t.border).text_size(12)
+      .child(div().flex_1().min_w(0).text_color(t.blocked).child(text))
+      .when(notice === "conflict", el => el
+        .child(this.button(t, "files-keep", "保留我的", cx => this.keepMine(cx)))
+        .child(this.button(t, "files-take", "載入新的", cx => this.takeDisk(cx))));
+  }
+
   body(t, font) {
     if (!this.code) return div().p(12).text_color(t.dim).child(this.fileError || "Loading file…");
-    if (this.markdown !== null && !this.source)
-      return div().id(`files-preview-${this.file}`).flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).text_size(font.ui_font_size ?? 14)
-        .child(TextView.markdown(`files-markdown-${this.file}`, this.markdown).selectable(true));
+    if (this.doc.markdown && !this.source)
+      return div().id(`files-preview-${this.file}`).track_focus(this.handle).flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).text_size(font.ui_font_size ?? 14)
+        .child(TextView.markdown(`files-markdown-${this.file}`, this.doc.text).selectable(true));
     return Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0);
   }
 
@@ -294,8 +439,9 @@ export default class Files extends View {
     else this.refreshIfDue(cx);
     const t = theme();
     const font = this.code ? settings() : null;
-    const bare = props()?.bare === true;
+    const bare = props()?.bare === true, doc = this.doc;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .on_key_down((e, cx) => this.key(e, cx))
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, el => el.text_size(12.5))
@@ -303,7 +449,11 @@ export default class Files extends View {
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
-        .when(Boolean(this.file) && this.markdown !== null, el => el.child(this.modes(t))))
+        .when(Boolean(doc) && this.dirty(doc), el => el.child(div().flex_none().text_size(11).text_color(t.accent).child("●")))
+        .when(Boolean(doc?.readonly), el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(`唯讀 · ${doc.readonly}`)))
+        .when(Boolean(doc?.markdown), el => el.child(this.modes(t)))
+        .when(this.savable(doc), el => el.child(this.button(t, "files-save", "儲存", cx => cx.spawn(cx => this.save(cx))))))
+      .when(Boolean(doc?.notice || doc?.error), el => el.child(this.notice(t)))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
