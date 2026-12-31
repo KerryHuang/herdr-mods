@@ -16,7 +16,7 @@
 - `mods/files-md/main.js` 第一行的來源註記要保留。
 - 不修改 herdr 內建 mod、使用者既有版面與 `keys.json`；不新增相依套件。
 - 只在按 Ctrl+S（Mac 為 Cmd+S）或「儲存」時寫檔，一律經 `writeTextFile(path, text, expected)`。
-- 遠端檔案、超過 400000 字元的檔案唯讀；混用換行且編輯器無法原樣保留的檔案唯讀。
+- 遠端檔案、超過 400000 字元的檔案唯讀。
 - 實機測試只用 scratchpad 裡的測試檔，不拿真實專案檔案試寫。
 - 截圖可能拍到其他工作內容，不進版控。
 - 在分支 `feat/files-md-edit` 工作。
@@ -40,13 +40,13 @@
 **Interfaces:**
 - Produces: 設計文件「動工前先實測」表格新增「結果」欄，五項都有結論。Task 2 至 4 照結果選做法。
 
-- [ ] **Step 1: 建立 `files-probe`**：畫面有一個可編輯的 `EditorState`（`language: "markdown"`、`soft_wrap: true`、300 行內容）和一個 `InputState`。外層 `div` 用 `on_key_down` 把收到的 `key` 與 modifiers 顯示在畫面上。按鈕：「選到第 280 行」（`set_selected_range`）、「全選後 replace」、「讀寫測試」。
-- [ ] **Step 2: 檢查並開啟**。Run: `herdr-app check <mod 資料夾>`，再 `herdr-app do mod.open:files-probe`。Expected: check 的 exit code 為 0，畫面出現編輯器。
-- [ ] **Step 3: 測換行與 BOM**：在 scratchpad 準備 CRLF、LF、混用換行、含 BOM 四個檔，各做 `readTextFile` → `set_value` → `value()` → `writeTextFile`，用雜湊比對前後。另記錄 `readTextFile` 的結果是否含 `\uFEFF`，以及 `expected` 過期時 `writeTextFile` 的錯誤訊息。
-- [ ] **Step 4: 測捲動**：按「選到第 280 行」後用 `herdr-app shot` 截圖。Expected: 看得到第 280 行，且選取有顏色。
-- [ ] **Step 5: 請使用者在 probe 裡操作並回報**：用中文輸入法打一句話；在編輯器與輸入框內各按 Ctrl+S、Ctrl+F、Ctrl+H、Esc；按「全選後 replace」再按一次 Ctrl+Z。
-- [ ] **Step 6: 記錄並清除**：結果寫回設計文件，刪除 `mods/files-probe`。中文輸入法不正常就停止整個計畫並回報；捲動不正常就先與使用者確認跳轉方式。
-- [ ] **Step 7: Commit** `docs(files-md): 記錄編輯器實測結果`
+- [x] **Step 1: 建立 `files-probe`**：畫面有一個可編輯的 `EditorState`（`language: "markdown"`、`soft_wrap: true`、300 行內容）和一個 `InputState`。外層 `div` 用 `on_key_down` 把收到的 `key` 與 modifiers 顯示在畫面上。按鈕：「選到第 280 行」（`set_selected_range`）、「全選後 replace」、「讀寫測試」。
+- [x] **Step 2: 檢查並開啟**。Run: `herdr-app check <mod 資料夾>`，再 `herdr-app do mod.open:files-probe`。Expected: check 的 exit code 為 0，畫面出現編輯器。
+- [x] **Step 3: 測換行與 BOM**：在 scratchpad 準備 CRLF、LF、混用換行、含 BOM 四個檔，各做 `readTextFile` → `set_value` → `value()` → `writeTextFile`，用雜湊比對前後。另記錄 `readTextFile` 的結果是否含 `\uFEFF`，以及 `expected` 過期時 `writeTextFile` 的錯誤訊息。
+- [x] **Step 4: 測捲動**：按「選到第 280 行」後用 `herdr-app shot` 截圖。Expected: 看得到第 280 行，且選取有顏色。
+- [x] **Step 5: 請使用者在 probe 裡操作並回報**：用中文輸入法打一句話；在編輯器與輸入框內各按 Ctrl+S、Ctrl+F、Ctrl+H、Esc；按「全選後 replace」再按一次 Ctrl+Z。
+- [x] **Step 6: 記錄並清除**：結果寫回設計文件，刪除 `mods/files-probe`。中文輸入法不正常就停止整個計畫並回報；捲動不正常就先與使用者確認跳轉方式。
+- [x] **Step 7: Commit** `docs(files-md): 記錄編輯器實測結果`
 
 ### Task 2: 純邏輯 `edit.js`
 
@@ -61,7 +61,7 @@
   - `findMatches(text, query, caseSensitive: boolean) → { start, end }[]`：UTF-16 位置，不重疊。
   - `nextMatch(matches, from: number, backwards: boolean) → number`：回傳索引；往後找第一個 `start >= from`，往前找最後一個 `end <= from`，到底就繞回；沒有符合處為 `-1`。
   - `replaceMatches(text, matches, replacement) → string`
-  - `readonlyReason({ on, length, eol }) → string | null`
+  - `readonlyReason({ on, length }) → string | null`
   - `diskState({ disk: string | null, base: string, dirty: boolean }) → "same" | "reload" | "conflict" | "deleted"`
 
 - [ ] **Step 1: 寫失敗的測試**
@@ -113,10 +113,9 @@ test("取代：$& 當純文字，可取代成空字串", () => {
 });
 
 test("唯讀判斷", () => {
-  assert.equal(readonlyReason({ on: null, length: 400000, eol: "\n" }), null);
-  assert.match(readonlyReason({ on: "server", length: 1, eol: "\n" }), /遠端/);
-  assert.match(readonlyReason({ on: null, length: 400001, eol: "\n" }), /太大/);
-  assert.match(readonlyReason({ on: null, length: 1, eol: "mixed" }), /換行/);
+  assert.equal(readonlyReason({ on: null, length: 400000 }), null);
+  assert.match(readonlyReason({ on: "server", length: 1 }), /遠端/);
+  assert.match(readonlyReason({ on: null, length: 400001 }), /太大/);
 });
 
 test("外部修改判斷", () => {
@@ -128,7 +127,7 @@ test("外部修改判斷", () => {
 ```
 
 - [ ] **Step 2: 確認失敗**。Run: `npm test`。Expected: `files-md.test.mjs` 因找不到 `edit.js` 失敗，其餘測試通過。
-- [ ] **Step 3: 實作 `edit.js`**：尋找用跳脫後的 `RegExp`，旗標 `gu`，不分大小寫時加 `i`，不用 `toLowerCase()`。若 Task 1 證實編輯器會原樣保留混用換行，`readonlyReason` 拿掉 `mixed` 判斷，並同步改測試與設計文件。
+- [ ] **Step 3: 實作 `edit.js`**：尋找用跳脫後的 `RegExp`，旗標 `gu`，不分大小寫時加 `i`，不用 `toLowerCase()`。
 - [ ] **Step 4: 確認通過**。Run: `npm test`。Expected: 全部通過，exit code 0。
 - [ ] **Step 5: Commit** `feat(files-md): 加入尋找取代與換行還原邏輯`
 
